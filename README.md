@@ -1,0 +1,128 @@
+# OSR Remote VTT
+
+A local-first virtual tabletop for remote Old School Renaissance games, built around the included **White Plume Mountain** maps. It runs entirely in a web browser with no build step, no server-side database, and no external network calls.
+
+![GM view](screenshots/gm-view.png)
+
+## Quick start
+
+```bash
+python3 run.py
+```
+
+This serves the folder at <http://127.0.0.1:8123/> and opens it in your browser. If you prefer a different port:
+
+```bash
+python3 run.py --port 8000
+```
+
+Any static server works too:
+
+```bash
+python3 -m http.server 8123
+# then open http://127.0.0.1:8123/
+```
+
+ES modules must be served over `http://` (not opened as a `file://` URL). For a remote table, run the server on the GM's machine and keep the app open in a browser window to share.
+
+## What it does
+
+| Feature | Implementation |
+| --- | --- |
+| **Core timers** (FEAT-01) | Create, edit, pause, restart, and delete spell/light/custom countdowns. Presets for torch (60 min), lantern (240 min), candle (30 min), spell turns, and 10-round spells. Every card shows remaining time, OSR turn/round conversion, and a live progress bar. |
+| **Global timer controls** (FEAT-02) | Pause/resume every timer with one button. Bulk shift all timers by ±1/5/10/60 minutes or an arbitrary custom number of minutes. Expirations are processed immediately, even during a bulk shift. |
+| **Expiry chime** (FEAT-03) | A synthesised three-strike bell. Chime on/off and volume are saved with the session. Autoplay policy is handled by unlocking Web Audio on the first user gesture; if a timer expires before that, the chime is queued and a hint is shown. |
+| **Map & overlays** (FEAT-04) | Load the included classic or illustrated White Plume Mountain map, or upload any image. Pan by dragging, zoom with the wheel or toolbar, fit to view, or enter focus mode. Toggle a measured grid, an uploaded overlay image with opacity, GM notes, and fog. |
+| **Fog of war** (FEAT-05) | The map starts fully fogged in player view. Reveal or hide with a brush, rectangle, or polygon. Every operation is stored as serializable points/rectangles and can be undone or cleared. Player view uses opaque fog; GM view uses a translucent preview. |
+| **Tokens** (FEAT-06) | Spawn, drag, resize, hide, and delete player and monster tokens. Players get a blue ring and P badge; monsters get a red ring and M badge. Hidden monsters are dim/dashed for the GM and absent for players until revealed. |
+| **Token hover cards** (FEAT-07) | Hovering a token opens an interactive card with its description and portrait. Copy text or copy the image with one click; pin the card to keep it open. The image copy uses the clipboard image API and falls back to copying the data URL when unsupported. |
+| **Combat tracker** (FEAT-08) | OSR-style side initiative (1d6 per side) or individual initiative (1d20 + modifier). Round/turn tracking, next/previous, reset, quick ±1/±5 damage/heal plus custom damage/heal, HP bars, defeated styling, and optional HP/defeated sync to linked map tokens. |
+| **Save & load** (FEAT-09) | Download the entire table as one versioned JSON snapshot: timers, map source/data, overlays, fog paths, notes, tokens with embedded portraits, combat, and audio settings. Loading validates the schema version, rejects corrupt files with a clear error, and hydrates the whole app. |
+
+Everything is also autosaved to this browser's `localStorage`. Save a JSON file before clearing site data or moving to another browser.
+
+### Extras
+
+- **GM / Player view.** Player view hides GM notes, hidden monsters, secret pins, and all editing controls, and shows opaque fog. The layout is meant for a shared screen or projector.
+- **Focus mode.** Hide both side panels so the map can use the whole window.
+- **Two included maps.** The classic scan and the illustrated re-imagining shipped in `images/` can be swapped at any time. Tokens, notes, and fog are proportionally rescaled when the map dimensions change.
+- **Keyboard shortcuts.** `V` select, `P` pan, `F` fog, `N` pin note, `G` grid, `Esc` cancel/deselect, `Enter` finish fog polygon, `Delete` delete selected token, `?` help, `Ctrl/Cmd+S` save session.
+
+![Player view with fog of war](screenshots/player-view.png)
+
+![Focus mode](screenshots/focus-view.png)
+
+## Running a table
+
+1. Start the app and open it on the GM screen.
+2. Name the session in the header (for example, “Session 4 — The Boiling Lake”).
+3. Set up light sources and spells in the timer panel. Use **Pause all** during rules discussion and bulk shifts when the party rests or takes a long action.
+4. Switch to **Players** when it is time to show the map. Reveal explored ground with the fog tools from GM view.
+5. Hover tokens to read or copy handouts. Pin the card if you need to keep it on screen.
+6. Use the Combat tab to roll initiative, track rounds, and damage monsters. Link a combatant to a token to keep the map in sync.
+7. Click **Save** to download a `.json` snapshot. The next session can be restored with **Load**, or by dropping the file onto the window.
+
+### A note on player view
+
+Player view is a presentation mode on the same screen. It hides GM-only UI, but anyone who opens the app on the GM's machine can switch back to GM view. For remote play, share only the browser tab/window in player view rather than screen-sharing the whole desktop.
+
+## Project layout
+
+```
+.
+├── index.html              app shell and static toolbar markup
+├── styles.css              design system, layout, and responsive rules
+├── run.py                  local static server + browser launcher
+├── images/
+│   ├── map_OSR.jpg         classic White Plume Mountain map
+│   └── map_modern.jpg      illustrated White Plume Mountain map
+├── src/
+│   ├── main.js             boot, header, tabs, player view, shortcuts
+│   ├── core.js             state schema, sanitisation, storage, utilities
+│   ├── map.js              canvas map, pan/zoom, grid, fog, notes, tokens
+│   ├── timers.js           timers, presets, global pause, bulk adjust, chime
+│   ├── tokens.js           token list and inspector
+│   ├── combat.js           initiative, HP, turn order, token sync
+│   ├── notes.js            pinned-note panel
+│   ├── session.js          save/load and schema validation
+│   ├── audio.js            synthesised expiry chime
+│   └── ui.js               dialogs, toasts, clipboard, file helpers
+└── project-state.json      original feature specification
+```
+
+### State snapshot
+
+The saved file is a single object:
+
+```json
+{
+  "app": "osr-remote-vtt",
+  "schemaVersion": 1,
+  "savedAt": "2026-11-30T20:00:00.000Z",
+  "state": {
+    "meta": { "name": "White Plume Mountain" },
+    "timers": { "paused": false, "items": [] },
+    "map": {
+      "source": { "kind": "builtin", "key": "osr", "src": "images/map_OSR.jpg" },
+      "grid": {}, "overlay": {}, "notes": { "items": [] },
+      "fog": { "enabled": true, "ops": [] }
+    },
+    "tokens": [],
+    "combat": { "items": [], "log": [] },
+    "audio": { "enabled": true, "volume": 0.6 }
+  }
+}
+```
+
+Timer durations and remaining values are stored as integer seconds. UI conversions use OSR turns (10 minutes) and rounds (10 seconds). Uploaded maps, overlays, and token portraits are embedded as base64 data URLs so a session remains self-contained.
+
+## Browser notes
+
+- Built and tested in Chromium. The app uses standard Canvas 2D, Web Audio, `<dialog>`, ResizeObserver, and the Clipboard API, all supported by current Chrome/Edge, Firefox, and Safari.
+- **Copy Image** requires a secure context (`http://localhost` counts) and browser support for image clipboard writes. If it is unavailable, the app copies the image data URL instead and tells you.
+- Large map uploads can exceed `localStorage` quota. The app warns you and keeps working; use **Save** to download the session file.
+- Everything is offline-capable once loaded. There are no trackers, external fonts, or network requests to third parties.
+
+## Origin
+
+Built from the feature specification in [`project-state.json`](project-state.json) for running White Plume Mountain remotely.

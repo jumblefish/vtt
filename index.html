@@ -1,0 +1,224 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <meta name="theme-color" content="#0b0d12" />
+  <meta name="description" content="OSR Remote VTT — a local-first virtual tabletop for White Plume Mountain with timers, fog of war, tokens, combat tracking, and session save/load." />
+  <title>White Plume Mountain — OSR Remote VTT</title>
+  <link rel="stylesheet" href="styles.css" />
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 48 48'%3E%3Crect width='48' height='48' rx='10' fill='%230b0d12'/%3E%3Cpath d='M6 38 20 12l7 13 5-7 10 20z' fill='%23e0b15c'/%3E%3Cpath d='M20 12c2-5 8-6 10-2 2 4-2 6-1 9' fill='none' stroke='%23dce9ef' stroke-width='2.4' stroke-linecap='round'/%3E%3C/svg%3E" />
+</head>
+<body>
+  <div class="app" id="app">
+    <h1 class="visually-hidden">OSR Remote VTT — White Plume Mountain tabletop</h1>
+    <header class="app-header">
+      <div class="brand">
+        <div class="brand-mark" aria-hidden="true">
+          <svg viewBox="0 0 48 48" role="img">
+            <path class="brand-mtn" d="M4 40 18.5 12l7.2 13.4L31 17l13 23H4Z" />
+            <path class="brand-snow" d="m18.5 12 3.4 6.3-3.1 1.4-2.4 3.9-3.2-6.2 5.3-5.4Z" />
+            <path class="brand-plume" d="M21 12c2.1-5.3 8.2-7 10.6-3 2.3 3.8-1.9 5.4-1.4 8.5.3 1.7 2.2 2 2.7 3.7" />
+          </svg>
+        </div>
+        <div class="brand-text">
+          <span class="brand-title">White Plume Mountain</span>
+          <span class="brand-sub">OSR Remote VTT</span>
+        </div>
+      </div>
+
+      <div class="header-session">
+        <label class="visually-hidden" for="session-name">Session name</label>
+        <input id="session-name" class="session-name" type="text" maxlength="72" autocomplete="off" spellcheck="false" value="White Plume Mountain" title="Session name (saved in the session file)" />
+      </div>
+
+      <div class="header-actions">
+        <div class="view-toggle" role="group" aria-label="Table view">
+          <button id="view-gm" class="seg-btn is-active" type="button" aria-pressed="true" title="Game Master view — shows secrets, notes, hidden monsters, and editing tools">GM</button>
+          <button id="view-player" class="seg-btn" type="button" aria-pressed="false" title="Player view — hides GM secrets and shows the fog-covered map">Players</button>
+        </div>
+
+        <button id="btn-focus" class="icon-btn" type="button" aria-pressed="false" title="Focus the map (hide side panels)" aria-label="Focus the map">
+          <span aria-hidden="true">⛶</span>
+        </button>
+
+        <div class="audio-control">
+          <button id="btn-mute" class="icon-btn" type="button" title="Timer chime &amp; volume" aria-label="Timer chime and volume" aria-expanded="false">
+            <svg class="audio-svg" viewBox="0 0 24 24" aria-hidden="true">
+              <path class="speaker" d="M4 9h3l4-3.5v13L7 15H4z" />
+              <path class="wave" d="M15 8.6a4.8 4.8 0 0 1 0 6.8" />
+              <path class="wave" d="M17.6 6.2a8.2 8.2 0 0 1 0 11.6" />
+              <line class="mute-line" x1="3.4" y1="20.6" x2="20.6" y2="3.4" />
+            </svg>
+          </button>
+          <div id="volume-popover" class="popover popover-audio" hidden>
+            <div class="popover-title">Timer chime</div>
+            <label class="switch-row" for="audio-enabled">
+              <span>Enabled</span>
+              <input id="audio-enabled" type="checkbox" checked />
+            </label>
+            <label class="range-row" for="audio-volume">
+              <span>Volume</span>
+              <input id="audio-volume" type="range" min="0" max="100" step="1" value="60" />
+              <output id="audio-volume-label" for="audio-volume">60%</output>
+            </label>
+            <p class="popover-hint">The chime is synthesised in the browser. Click anywhere once to unlock audio.</p>
+          </div>
+        </div>
+
+        <span class="header-divider" aria-hidden="true"></span>
+
+        <button id="btn-save" class="btn btn-quiet gm-only" type="button" title="Download the full session as JSON">
+          <span class="btn-icon" aria-hidden="true">↓</span> Save
+        </button>
+        <button id="btn-load" class="btn btn-quiet gm-only" type="button" title="Load a session JSON file">
+          <span class="btn-icon" aria-hidden="true">↑</span> Load
+        </button>
+        <button id="btn-help" class="icon-btn" type="button" title="Help &amp; keyboard shortcuts (?)" aria-label="Help and keyboard shortcuts">?</button>
+        <button id="btn-reset" class="icon-btn gm-only" type="button" title="Reset this session" aria-label="Reset session">
+          <span aria-hidden="true">⟲</span>
+        </button>
+      </div>
+    </header>
+
+    <main class="app-main">
+      <aside class="sidebar sidebar-left" aria-label="Timers">
+        <section id="timer-panel" class="panel timer-panel" aria-labelledby="timer-panel-title"></section>
+      </aside>
+
+      <section class="map-stage" aria-label="Map viewport">
+        <div class="map-toolbar" role="toolbar" aria-label="Map tools">
+          <div class="toolbar-group" role="group" aria-label="Pointer tools">
+            <button id="tool-select" class="tool-btn is-active" type="button" title="Select and drag tokens (V)">Select</button>
+            <button id="tool-pan" class="tool-btn" type="button" title="Pan the map (P)">Pan</button>
+          </div>
+
+          <span class="toolbar-divider gm-only" aria-hidden="true"></span>
+
+          <div class="toolbar-group gm-only" role="group" aria-label="Fog of war tools">
+            <button id="tool-fog" class="tool-btn" type="button" title="Fog of war tool (F)">Fog</button>
+            <select id="fog-shape" class="mini-select" title="Fog shape" aria-label="Fog shape">
+              <option value="brush">Brush</option>
+              <option value="rect">Rectangle</option>
+              <option value="poly">Polygon</option>
+            </select>
+            <div id="fog-mode" class="mini-seg" role="group" aria-label="Fog mode">
+              <button type="button" data-fog-mode="reveal" class="is-active" title="Reveal area to players">Reveal</button>
+              <button type="button" data-fog-mode="hide" title="Cover area with fog again">Hide</button>
+            </div>
+            <label class="range-inline" title="Brush size in map pixels">
+              <span class="visually-hidden">Brush size</span>
+              <input id="fog-size" type="range" min="8" max="320" step="2" value="80" />
+              <span id="fog-size-label" class="range-value">80</span>
+            </label>
+            <button id="fog-undo" class="icon-btn icon-btn-sm" type="button" title="Undo the last fog change" aria-label="Undo fog change">↶</button>
+            <button id="fog-clear" class="icon-btn icon-btn-sm" type="button" title="Clear every fog reveal" aria-label="Clear fog">Clear</button>
+          </div>
+
+          <span class="toolbar-divider gm-only" aria-hidden="true"></span>
+
+          <div class="toolbar-group gm-only" role="group" aria-label="Tokens and notes">
+            <button id="add-token-player" class="tool-btn" type="button" title="Add a player token at the centre of the view">+ Player</button>
+            <button id="add-token-monster" class="tool-btn" type="button" title="Add a monster token at the centre of the view">+ Monster</button>
+            <button id="tool-note" class="tool-btn" type="button" title="Pin a GM note to the map">Pin note</button>
+          </div>
+
+          <div class="toolbar-spacer"></div>
+
+          <div class="toolbar-group zoom-group" role="group" aria-label="Zoom">
+            <button id="zoom-out" class="icon-btn icon-btn-sm" type="button" title="Zoom out" aria-label="Zoom out">−</button>
+            <button id="zoom-label" class="zoom-label" type="button" title="Click to reset to 100%">100%</button>
+            <button id="zoom-in" class="icon-btn icon-btn-sm" type="button" title="Zoom in" aria-label="Zoom in">+</button>
+            <button id="zoom-fit" class="tool-btn" type="button" title="Fit map to window">Fit</button>
+          </div>
+
+          <div class="toolbar-group gm-only layers-toggle-wrap">
+            <button id="btn-layers" class="tool-btn" type="button" title="Map layers and base map" aria-expanded="false">Layers</button>
+            <div id="layers-panel" class="dropdown-panel layers-panel" hidden>
+              <section class="layers-section">
+                <h4>Layers</h4>
+                <label class="check-row" for="layer-grid"><input id="layer-grid" type="checkbox" /> <span>Grid overlay</span></label>
+                <label class="inline-field"><span>Cell size</span><input id="grid-size" type="number" min="5" max="400" step="1" value="40" /> <span class="unit">px</span></label>
+                <label class="check-row" for="layer-notes"><input id="layer-notes" type="checkbox" /> <span>GM notes</span></label>
+                <label class="check-row" for="layer-overlay"><input id="layer-overlay" type="checkbox" /> <span>Overlay image</span></label>
+                <label class="inline-field"><span>Overlay opacity</span><input id="overlay-opacity" type="range" min="0" max="100" step="1" value="55" /></label>
+                <label class="check-row" for="layer-fog"><input id="layer-fog" type="checkbox" /> <span>Fog of war</span></label>
+              </section>
+              <section class="layers-section">
+                <h4>Overlay image</h4>
+                <div class="button-row">
+                  <button id="btn-upload-overlay" class="btn btn-small" type="button">Upload overlay…</button>
+                  <button id="btn-clear-overlay" class="link-btn gm-only" type="button">Remove</button>
+                </div>
+                <p id="overlay-name" class="file-name">No overlay loaded</p>
+              </section>
+              <section class="layers-section">
+                <h4>Base map</h4>
+                <div class="map-choice-row">
+                  <button class="map-choice" type="button" data-map-key="osr">
+                    <img src="images/map_OSR.jpg" alt="" loading="lazy" />
+                    <span>Classic</span>
+                  </button>
+                  <button class="map-choice" type="button" data-map-key="modern">
+                    <img src="images/map_modern.jpg" alt="" loading="lazy" />
+                    <span>Illustrated</span>
+                  </button>
+                </div>
+                <button id="btn-upload-map" class="btn btn-small" type="button">Upload map image…</button>
+                <p id="map-source-name" class="file-name">White Plume Mountain — Classic</p>
+              </section>
+            </div>
+          </div>
+        </div>
+
+        <div id="map-wrap" class="map-wrap">
+          <canvas id="map-canvas" tabindex="0" aria-label="Game map. Drag tokens to move them. Drag empty space to pan. Scroll to zoom."></canvas>
+          <div id="map-loading" class="map-loading" hidden><span class="spinner" aria-hidden="true"></span> Loading map…</div>
+          <div id="map-empty" class="map-empty" hidden>
+            <div class="map-empty-icon" aria-hidden="true">◈</div>
+            <p>No base map loaded</p>
+            <button id="map-empty-upload" class="btn btn-small" type="button">Upload a map image</button>
+          </div>
+          <div id="map-view-badge" class="player-only map-view-badge">Player view · fog active</div>
+          <div id="player-fog-hint" class="player-only player-fog-hint" hidden>The map is hidden under fog of war.</div>
+          <div id="map-tool-hint" class="map-tool-hint" hidden></div>
+          <div id="token-tooltip" class="token-tooltip" hidden></div>
+        </div>
+
+        <div class="map-statusbar">
+          <span class="status-item" id="status-map">Loading map…</span>
+          <span class="status-sep" aria-hidden="true"></span>
+          <span class="status-item status-mono" id="status-cursor">—</span>
+          <span class="status-spacer"></span>
+          <span class="status-item gm-only" id="status-fog">0 fog marks</span>
+          <span class="status-sep gm-only" aria-hidden="true"></span>
+          <span class="status-item" id="status-tokens">0 tokens</span>
+          <span class="status-sep" aria-hidden="true"></span>
+          <span class="status-item status-version" id="status-version">v0.1.0</span>
+        </div>
+      </section>
+
+      <aside class="sidebar sidebar-right" aria-label="Combat, tokens, and notes">
+        <div class="tabs" role="tablist" aria-label="Panels">
+          <button id="tab-btn-combat" class="tab-btn is-active" type="button" role="tab" aria-selected="true" aria-controls="combat-panel" data-tab="combat">Combat</button>
+          <button id="tab-btn-tokens" class="tab-btn" type="button" role="tab" aria-selected="false" aria-controls="tokens-panel" data-tab="tokens">Tokens</button>
+          <button id="tab-btn-notes" class="tab-btn gm-only" type="button" role="tab" aria-selected="false" aria-controls="notes-panel" data-tab="notes">Notes</button>
+        </div>
+        <div class="tab-panels">
+          <section id="combat-panel" class="tab-panel is-active" role="tabpanel" aria-labelledby="tab-btn-combat" data-panel="combat"></section>
+          <section id="tokens-panel" class="tab-panel" role="tabpanel" aria-labelledby="tab-btn-tokens" data-panel="tokens" hidden></section>
+          <section id="notes-panel" class="tab-panel gm-only" role="tabpanel" aria-labelledby="tab-btn-notes" data-panel="notes" hidden></section>
+        </div>
+      </aside>
+    </main>
+  </div>
+
+  <input id="file-load-session" type="file" accept="application/json,.json" class="visually-hidden" />
+  <input id="file-map" type="file" accept="image/*" class="visually-hidden" />
+  <input id="file-overlay" type="file" accept="image/*" class="visually-hidden" />
+
+  <div id="toast-stack" class="toast-stack" role="status" aria-live="polite"></div>
+
+  <script type="module" src="src/main.js"></script>
+</body>
+</html>

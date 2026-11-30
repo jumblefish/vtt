@@ -1,0 +1,175 @@
+{
+  "project": {
+    "name": "OSR Remote VTT",
+    "description": "Custom web application for running remote Old School Renaissance (OSR) tabletop RPG sessions.",
+    "version": "0.1.0",
+    "last_updated": "2026-11-30"
+  },
+  "agent_instructions": {
+    "workflow": [
+      "Read this file before starting any task to identify unblocked features with status 'todo'.",
+      "Update a feature's status to 'in_progress' when beginning work, and 'done' only when all acceptance_criteria are met.",
+      "Do not modify completed features unless fixing a regression or addressing a dependency.",
+      "Keep state schema consistent if adding sub-tasks."
+    ]
+  },
+  "architecture_notes": {
+    "state_persistence": "All features below must serialize cleanly into a single JSON snapshot to support Save/Load Session.",
+    "time_unit": "Store all timer durations and remaining values in seconds (integers) internally; convert to turns (10 min) or rounds (10 sec / 1 min) in the UI."
+  },
+  "epics": [
+    {
+      "id": "EPIC-01",
+      "name": "Time & Resource Tracking",
+      "features": [
+        {
+          "id": "FEAT-01",
+          "name": "Core Timers (Spells, Torches, Custom)",
+          "status": "done",
+          "priority": "high",
+          "dependencies": [],
+          "description": "Create, read, update, and delete countdown timers categorized by type (spell, torch/light, custom).",
+          "acceptance_criteria": [
+            "Users can create a timer with a label, category (spell, torch, custom), and duration.",
+            "Presets exist for standard OSR durations (e.g., Torch = 60m, Lantern = 240m, Spell = 10m/60m).",
+            "Each timer displays remaining time and visual progress."
+          ]
+        },
+        {
+          "id": "FEAT-02",
+          "name": "Global Timer Controls (Pause & Bulk Modify)",
+          "status": "done",
+          "priority": "high",
+          "dependencies": [
+            "FEAT-01"
+          ],
+          "description": "Global controls to pause/resume all active timers and advance/rewind time in bulk.",
+          "acceptance_criteria": [
+            "Single toggle button pauses or resumes all active timers simultaneously.",
+            "Quick-adjust buttons modify all active timers by +1, +5, +10, and +60 minutes (and negative equivalents).",
+            "Custom minute input allows adjusting all timers by an arbitrary integer.",
+            "Timers reaching <= 0 trigger expiration handling immediately upon bulk modification."
+          ]
+        },
+        {
+          "id": "FEAT-03",
+          "name": "Timer Expiration Audio Chime",
+          "status": "done",
+          "priority": "medium",
+          "dependencies": [
+            "FEAT-01"
+          ],
+          "description": "Play an audible alert when any timer hits zero.",
+          "acceptance_criteria": [
+            "Distinct audio chime plays when a timer expires.",
+            "Includes a mute/volume toggle in the UI.",
+            "Handles browser autoplay restrictions gracefully after initial user interaction."
+          ]
+        }
+      ]
+    },
+    {
+      "id": "EPIC-02",
+      "name": "Map, Fog of War & Tokens",
+      "features": [
+        {
+          "id": "FEAT-04",
+          "name": "Map Canvas & Overlay Layer",
+          "status": "done",
+          "priority": "high",
+          "dependencies": [],
+          "description": "Interactive map viewport supporting base map images and toggleable GM/player overlays.",
+          "acceptance_criteria": [
+            "GM can upload or load a base map image with pan and zoom controls.",
+            "Supports an optional overlay layer (e.g., grid, GM notes, secret doors, or lighting) that can be toggled visible/hidden."
+          ]
+        },
+        {
+          "id": "FEAT-05",
+          "name": "Explored Area / Fog of War Tracker",
+          "status": "done",
+          "priority": "high",
+          "dependencies": [
+            "FEAT-04"
+          ],
+          "description": "Mask unexplored regions of the map and reveal areas as the party explores.",
+          "acceptance_criteria": [
+            "Map defaults to covered in fog for player view.",
+            "GM can reveal/hide areas using brush or polygon/rectangle selection tools.",
+            "Fog mask state is stored as serializable coordinates/paths for session saving."
+          ]
+        },
+        {
+          "id": "FEAT-06",
+          "name": "Player & Monster Tokens",
+          "status": "done",
+          "priority": "high",
+          "dependencies": [
+            "FEAT-04"
+          ],
+          "description": "Draggable tokens on the map canvas representing players and monsters.",
+          "acceptance_criteria": [
+            "GM can spawn, move, resize, and delete player and monster tokens.",
+            "Tokens distinguish visually between players and monsters (e.g., border color, badge).",
+            "Monster tokens can optionally be hidden from players until revealed."
+          ]
+        },
+        {
+          "id": "FEAT-07",
+          "name": "Token Hover Tooltips (Descriptions & Images with Copy)",
+          "status": "done",
+          "priority": "medium",
+          "dependencies": [
+            "FEAT-06"
+          ],
+          "description": "Rich hover popovers on tokens displaying descriptions and reference images with one-click copy buttons.",
+          "acceptance_criteria": [
+            "Hovering over a token opens a persistent/interactive tooltip card.",
+            "Tooltip displays text description with a 'Copy Text' button that copies to clipboard.",
+            "Tooltip displays associated reference image/portrait with a 'Copy Image' button (copies image blob or URL to clipboard)."
+          ]
+        }
+      ]
+    },
+    {
+      "id": "EPIC-03",
+      "name": "Combat & Session Management",
+      "features": [
+        {
+          "id": "FEAT-08",
+          "name": "Combat Tracker (Monster HP & Initiative)",
+          "status": "done",
+          "priority": "high",
+          "dependencies": [
+            "FEAT-06"
+          ],
+          "description": "Lightweight OSR combat tracker managing turn order, side/individual initiative, and monster HP.",
+          "acceptance_criteria": [
+            "Supports both OSR group/side initiative (Party vs. Monsters) and individual initiative.",
+            "Tracks current/max HP for monsters with quick +/- damage/healing inputs.",
+            "Visual indicator highlights defeated monsters (HP <= 0) and optionally syncs status to map tokens."
+          ]
+        },
+        {
+          "id": "FEAT-09",
+          "name": "Save & Load Session State",
+          "status": "done",
+          "priority": "critical",
+          "dependencies": [
+            "FEAT-01",
+            "FEAT-04",
+            "FEAT-05",
+            "FEAT-06",
+            "FEAT-08"
+          ],
+          "description": "Export the entire VTT session state to a file and restore it later.",
+          "acceptance_criteria": [
+            "Save Session downloads a JSON file (or ZIP if bundling local map/token assets) containing timers, map URL/data, overlay settings, fog state, tokens, and combat tracker state.",
+            "Load Session parses an uploaded session file and hydrates the entire application state accurately.",
+            "Includes schema version validation and error handling for corrupted files."
+          ]
+        }
+      ]
+    }
+  ]
+}
