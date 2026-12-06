@@ -1,0 +1,24 @@
+Adding a dual-window broadcast mode (BroadcastChannel) and IndexedDB storage would give this local-first VTT the biggest immediate upgrade for remote play.
+Because the app is designed around screen-sharing a single browser tab for players, the GM currently has to toggle back and forth between GM view and Player view on the same screen—which risks accidentally flashing secret notes or hidden monsters to the party during live sessions. [1] (https://github.com/jumblefish/vtt#:~:text=For%20remote%20play%2C%20share%20only,than%20screen%2Dsharing%20the%20whole%20desktop.)
+Here is how I would prioritize improvements to the repository, broken down by impact:
+
+1. High-Impact Gameplay & Table UX
+
+• Dual-Window Sync (BroadcastChannel API): Allow the GM to open a second browser tab/window dedicated purely to Player View while keeping GM View open on their primary monitor. Using the browser's built-in BroadcastChannel API requires zero backend servers and keeps fog reveals, token drags, and combat turns synced instantaneously between windows.
+• OSR Exploration Procedures & Turn Tracker: While the app has individual spell/light timers, classic dungeon crawls rely heavily on the 10-minute exploration turn cycle (checking for wandering monsters every 2 turns, requiring a rest turn every 6 turns). Adding a dedicated "Advance 1 Dungeon Turn (+10m)" button that automatically increments a turn counter and prompts for wandering monster/rest checks would streamline OSR pacing. [1] (https://github.com/jumblefish/vtt#:~:text=Create%2C%20edit%2C%20pause%2C%20restart%2C%20and,and%20a%20live%20progress%20bar.)
+• Ruler / Measurement Tool & AoE Templates: The app supports a measured grid, so adding a quick drag-to-measure ruler (converting pixels to feet/squares) and basic area-of-effect templates (cones, spheres, lines for spells like Fireball or Burning Hands) would save time during tactical encounters. [1] (https://github.com/jumblefish/vtt#:~:text=Toggle%20a%20measured%20grid%2C%20an,opacity%2C%20GM%20notes%2C%20and%20fog.)
+• Pre-Populated White Plume Mountain Encounter Pack: Since the repo ships specifically with classic and illustrated White Plume Mountain maps, including an optional "Load WPM Starter Pack" .json preset (with pre-placed secret pins, room notes, and monster tokens for key areas) would make it immediately playable out of the box. [1] (https://github.com/jumblefish/vtt#:~:text=Load%20the%20included%20classic%20or,map%2C%20or%20upload%20any%20image.)
+
+2. Storage & Performance Architecture
+
+• Migrate from localStorage to IndexedDB: The README notes that large map uploads can exceed localStorage quotas because maps, overlays, and portraits are stored as base64 data URLs. Moving autosave persistence to IndexedDB increases storage capacity from ~5 MB to hundreds of megabytes without adding any external dependencies. [1] (https://github.com/jumblefish/vtt#:~:text=Uploaded%20maps%2C%20overlays%2C%20and%20token,uploads%20can%20exceed%20localStorage%20quota.)
+• Image Downscaling on Upload: Automatically resizing or compressing overly massive uploaded map images (e.g., capping dimensions at 4096px or converting to WebP on canvas) before encoding to base64 would keep exported .json session snapshots lightweight and fast to load.
+
+3. Repository & Developer Polish
+
+• Add a LICENSE File: The repository currently lacks a visible license in the file tree. Adding an open-source license (such as MIT) clarifies how other GMs and developers can fork, modify, or self-host it.
+• Basic Automated Tests: Because the app uses vanilla ES modules with no build step, adding a lightweight test suite using Node's built-in node:test runner (specifically for core.js state sanitization, schema migration in session.js, and timer math in timers.js) would prevent regressions when expanding features. [1] (https://github.com/jumblefish/vtt#:~:text=It%20runs%20entirely%20in%20a,and%20no%20external%20network%20calls.)
+• GitHub Pages Live Demo: Since the app is 100% static HTML/CSS/JS with no server-side database, enabling GitHub Pages on the main branch would let users try the VTT immediately via a link in the README without needing to clone the repo or run python3 run.py. [1] (https://github.com/jumblefish/vtt#:~:text=It%20runs%20entirely%20in%20a,and%20no%20external%20network%20calls.)
+If you'd like to dive into implementing any of these, let me know:
+• Which feature or architectural upgrade you want to tackle first (e.g., BroadcastChannel dual-window sync, IndexedDB storage, or an OSR turn tracker)
+• Whether you want code examples tailored to your current src/ module structure
