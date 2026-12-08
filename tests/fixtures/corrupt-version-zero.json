@@ -1,0 +1,12 @@
+{
+  "app": "osr-remote-vtt",
+  "schemaVersion": 0,
+  "state": {
+    "timers": {
+      "items": []
+    },
+    "map": {},
+    "tokens": [],
+    "combat": {}
+  }
+}

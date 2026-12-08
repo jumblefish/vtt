@@ -15,6 +15,12 @@ import {
   openFormDialog,
   toast,
 } from "./ui.js";
+import {
+  applyShift,
+  applyTick,
+  restartTimerState,
+  summarizeTimers,
+} from "./timers-logic.js";
 
 const TICK_INTERVAL = 250;
 const PERSIST_INTERVAL = 30_000;
@@ -80,9 +86,7 @@ export class TimersUI {
   render() {
     const state = this.state;
     const paused = state.timers.paused;
-    const activeCount = this.timers.filter((t) => t.running && !t.expired).length;
-    const expiredCount = this.timers.filter((t) => t.expired).length;
-    const anyRunning = this.timers.some((t) => t.running && !t.expired);
+    const { activeCount, expiredCount } = summarizeTimers(this.timers);
 
     const statusLabel = paused ? "Paused" : activeCount > 0 ? "Running" : "Idle";
     const statusClass = paused ? "badge-gold" : activeCount > 0 ? "badge-jade" : "";
@@ -314,20 +318,7 @@ export class TimersUI {
     if (wholeSeconds <= 0) return;
     this.accumulator -= wholeSeconds * 1000;
 
-    const expiredNow = [];
-    let changed = false;
-    for (const timer of this.timers) {
-      if (!timer.running || timer.expired) continue;
-      timer.remainingSec = Math.max(0, timer.remainingSec - wholeSeconds);
-      changed = true;
-      if (timer.remainingSec <= 0) {
-        timer.remainingSec = 0;
-        timer.expired = true;
-        timer.running = false;
-        timer.notified = false;
-        expiredNow.push(timer);
-      }
-    }
+    const { changed, expired: expiredNow } = applyTick(this.timers, wholeSeconds);
     if (!changed) return;
 
     if (expiredNow.length) {
@@ -389,10 +380,7 @@ export class TimersUI {
   restartTimer(id) {
     const timer = this.timers.find((t) => t.id === id);
     if (!timer) return;
-    timer.remainingSec = timer.durationSec;
-    timer.expired = false;
-    timer.running = true;
-    timer.notified = false;
+    restartTimerState(timer);
     this.lastTick = performance.now();
     this.accumulator = 0;
     this.store.commit("timers");
@@ -471,24 +459,7 @@ export class TimersUI {
       return;
     }
     const seconds = Math.round(amount * 60);
-    const expiredNow = [];
-
-    for (const timer of this.timers) {
-      const next = timer.remainingSec + seconds;
-      if (next <= 0) {
-        timer.remainingSec = 0;
-        if (!timer.expired) expiredNow.push(timer);
-        timer.expired = true;
-        timer.running = false;
-        timer.notified = false;
-      } else {
-        timer.remainingSec = next;
-        if (timer.expired) {
-          timer.expired = false;
-          timer.notified = false;
-        }
-      }
-    }
+    const { expired: expiredNow } = applyShift(this.timers, seconds);
 
     this.lastTick = performance.now();
     this.accumulator = 0;

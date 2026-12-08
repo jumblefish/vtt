@@ -2,7 +2,7 @@
 
 This file contains Milestones 1-6 from the recommended implementation sequence:
 
-1. Baseline and test infrastructure
+1. Baseline and test infrastructure  (specified in full below; entry gate for every other milestone)
 2. Centralized schema migration
 3. IndexedDB autosave
 4. Image optimization
@@ -10,6 +10,198 @@ This file contains Milestones 1-6 from the recommended implementation sequence:
 6. Dungeon tools and player/command foundations
 
 Complete this track before starting the feature-expansion track. The original `project-tasks` file remains the unsequenced master reference.
+
+MILESTONE 1 - BASELINE AND TEST INFRASTRUCTURE
+
+Priority: P0
+Status: COMPLETE - harness green, extraction verified, and 33/33 browser checks passed on 2026-12-08 (section 14)
+Primary Files: tests/, tests/fixtures/, tests/helpers/, package.json, src/core.js, src/session.js, src/timers.js, src/timers-logic.js, README.md, project-tasks-foundation.md
+
+Objective: put a dependency-free, reproducible regression harness around the state, session, and timer logic that already exists, and record a verified known-good baseline of current behaviour, so Milestones 2-6 can change persistence, schema, and rendering without silently discarding saved sessions.
+
+Scope boundaries
+
+M1 ships no user-facing feature and changes no runtime behaviour.
+The only permitted src/ changes are the behaviour-preserving extraction of timer state transitions; test-only globals are installed by test helpers, not by production modules.
+No third-party dependency is introduced - not jest, vitest, jsdom, or fake-indexeddb.
+IndexedDB (STORY-2.1) belongs to Milestone 2. M1 only builds the harness that judges it.
+Defects found during the audit are recorded as known issues at the end of this section; they are not fixed inside M1.
+
+Verified starting conditions (recorded 2026-12-08, Node v24.22.1)
+
+At the start of Milestone 1 there was no package.json, tests directory, CI configuration, or LICENSE, and the repository had never run an automated test. Milestone 1 changes the first two.
+src/main.js is the only entry point (index.html line 222, `<script type="module">`). The application is 10 modules and 5,574 lines of ES modules.
+Node already imports src/core.js, src/session.js, and src/timers.js unchanged, because every DOM, storage, and clock access happens inside functions rather than at module scope. Verified by importing all three and calling normalizeState(), createSessionSnapshot(), and parseSessionJson() in a bare Node process.
+Node 24 parses the .js files as ESM through syntax detection, so tests run without configuration; a package.json would make the module mode explicit instead of inferred.
+Run from the repository root, bare `node --test` discovers and passes tests/**/*.test.js. Passing a directory (`node --test tests/`) fails on Node 24 with MODULE_NOT_FOUND, because the directory is resolved as a module. The canonical command is therefore bare `node --test`, optionally with a glob.
+Autosave is localStorage-only under the key osr-vtt.autosave.v1 (src/core.js) and stores the bare state object. Session files use the `{app, schemaVersion, savedAt, state}` envelope (src/session.js). These are two different shapes and both need fixtures.
+Timer state transitions are entangled with the DOM inside TimersUI: tick(), adjustAll(), toggleTimer(), restartTimer(), and editTimer() mutate state and also call toast(), audio, and store.commit() in the same method. Only formatDuration() and formatTurnRounds() are pure today, and both already live in core.js.
+Two Node testability traps were confirmed: Store.saveNow() with no localStorage logs a warning and returns false, but the quota branch calls toast(), which touches document, so in Node a QuotaExceededError escapes as a ReferenceError instead of returning false.
+
+Baseline browser-API inventory (T3.0.10)
+
+Call-time browser APIs by module. Every module except src/main.js imports cleanly under Node, which fixes the test seam: keep pure logic out of the platform column.
+
+| Module | Browser APIs reaching the platform | Import under Node |
+| --- | --- | --- |
+| src/core.js | localStorage (Store save/load/clear), crypto.getRandomValues, structuredClone, Intl | yes |
+| src/session.js | none directly; Blob, File, and download helpers via src/ui.js | yes |
+| src/timers.js | document, setInterval, performance.now, FormData | yes |
+| src/timers-logic.js | none - pure transitions | yes |
+| src/ui.js | document, Blob, FileReader, Image, canvas, navigator.clipboard, URL.createObjectURL | yes (functions touch the DOM) |
+| src/map.js | document, canvas 2D, Image, ResizeObserver, requestAnimationFrame, window | yes (constructor needs a canvas) |
+| src/audio.js | AudioContext, document, window | yes (constructor needs AudioContext) |
+| src/combat.js, src/tokens.js, src/notes.js | document and window | yes (constructors need the DOM) |
+| src/main.js | document at module scope | no - the only import that fails |
+
+Baseline autosave sizes (T3.0.9)
+
+Measured with JSON.stringify over the frozen fixtures before any storage change:
+
+| Fixture | Autosave payload | Export envelope |
+| --- | --- | --- |
+| session-v1-full.json | 3,264 B | 3,352 B |
+| session-v1-minimal.json | 731 B | 819 B |
+| session-v1-uploaded-map.json | 815 B | 903 B |
+
+The autosave payload is the bare state, about 88 bytes smaller than the export envelope. These are baseline table sizes; the 50 MB asset case in T2.1.9 needs a browser profile holding an image-heavy session.
+
+STORY-3.0: Repository Baseline Audit and Fixture Capture
+
+Priority: P0
+Status: COMPLETE - fixtures frozen and every one verified through the real Load input in Chromium (2026-12-08)
+Primary Files: tests/fixtures/, tests/fixtures/README.md, README.md, project-tasks-foundation.md
+
+Tasks
+
+T3.0.1: Run the application via `python3 run.py` and confirm the browser console is free of unexpected errors.
+T3.0.2: Execute the manual smoke checklist: create a timer, pause/resume, bulk shift, let a timer expire, reveal/hide fog, spawn and hide a token, run one combat round, save, load, drop a file to load, and reset.
+T3.0.3: Capture a hand-built minimal schemaVersion 1 session file and freeze it as a golden fixture.
+T3.0.4: Capture a full schemaVersion 1 session from the running app before any refactor: builtin map, grid, every fog shape, notes, tokens with an embedded portrait, combat entries linked to tokens, and audio settings.
+T3.0.5: Capture an uploaded-map session (`kind: "data"` with a small base64 PNG) to cover the data-URL path.
+T3.0.6: Capture a raw autosave payload (bare state, no envelope) as a separate fixture, since it is the shape STORY-2.1 must migrate.
+T3.0.7: Build a corrupt-input fixture set: invalid JSON, array root, null, missing schemaVersion, non-integer version, version 2, version 0, foreign app id, a state object with none of timers/map/tokens/combat, an oversized data URL, a `data:text/html` URL, and a `__proto__` pollution attempt.
+T3.0.8: Load every captured fixture in the running app before it is frozen; record the expected outcome (loads, or rejected with a specific reason) next to it.
+T3.0.9: Record the baseline autosave byte size and observed behaviour when a session exceeds the localStorage quota.
+T3.0.10: Record the browser-API inventory (localStorage, document, performance, crypto, structuredClone, Intl, Blob/File, canvas/Image) to fix the test seam boundary.
+T3.0.11: Log the baseline in section 14 as COMPLETE, including the baseline commit hash, and list every pre-existing defect as a known issue.
+
+Progress
+
+Done: T3.0.1-T3.0.11 (baseline commit 930414b). The corpus is 16 fixtures: 7 loadable (2 of them hostile-input files) and 9 rejected. All 16 were loaded through the real Load input in Chromium and produced the documented outcome, the console stayed clean apart from the intentional diagnostics for rejected files, and the manual checklist above recorded the same results. Corpus-integrity tests fail if a fixture is undocumented or if a second file is deliberately invalid JSON. The oversized-URL rule is proved by an in-memory test rather than a 24 MB fixture; the baseline autosave sizes and browser-API inventory are recorded above. Quota behaviour is covered by the Store quota unit test rather than by filling a real browser profile.
+
+Acceptance Criteria
+
+Fixtures exist and are byte-stable; tests never regenerate expected data from the code under test.
+Each fixture documents its expected load result.
+Baseline console output, autosave size, and smoke results are recorded with a commit hash.
+No production file has changed at this point.
+
+Dependencies: None.
+
+Note: STORY-3.0 is new to the master document, so the EPIC-03 row in the dashboard becomes 4 stories (3.0, 3.1, 3.2, 3.3).
+
+STORY-3.2: Automated Unit Tests via Node Test Runner
+
+Priority: P0
+Status: COMPLETE - 94 tests green and the in-browser smoke passed (33/33 checks, 2026-12-08)
+Primary Files: tests/, package.json, src/timers-logic.js, src/core.js, src/session.js, src/timers.js, README.md
+
+Expanded from the master entry of the same ID further below. T3.2.1-T3.2.10 are shared with that entry; T3.2.11-T3.2.20 are the milestone additions this repository actually needs.
+
+Progress
+
+Done: T3.2.1-T3.2.20. The suite runs with bare `node --test`, takes about 2.5 s, and reports 94 tests: 91 pass, 0 fail, 3 todo (the version 2 migration placeholders). The extraction is verified three ways: unit tests for the pure transitions, an 8,800-case differential harness against the pre-refactor logic, and a fake-DOM wiring test that drives the real TimersUI and Store. T3.2.18 passed in a real browser: 33/33 checks covering boot, timer actions, all 16 fixtures, autosave reload, and the GM/player boundary.
+
+Tasks
+
+T3.2.1: Confirm the module system and Node compatibility, and document that tests import src/ modules directly with no bundling.
+T3.2.2: Establish tests/ structure: tests/*.test.js, tests/fixtures/, and tests/helpers/. No nested runner configuration.
+T3.2.3: Add core state sanitization tests.
+T3.2.4: Add session schema validation tests.
+T3.2.5: Add corrupt-file rejection tests.
+T3.2.6: Add timer bulk-shift tests.
+T3.2.7: Add timer expiration tests.
+T3.2.8: Add edge-case and migration tests.
+T3.2.9: Ensure tests run using `node --test`.
+T3.2.10: Document the test command in README.md.
+T3.2.11: Add tests/helpers/memory-storage.js: a Map-backed localStorage shim with setItem/getItem/removeItem and a selectable QuotaExceededError mode, installed before each Store test.
+T3.2.12: Add tests/helpers/dom-shim.js: `document.getElementById` returning null, which is enough to make toast() a no-op and to exercise the quota branch of saveNow().
+T3.2.13: Add tests/helpers/fixtures.js: read tests/fixtures via node:fs using a path derived from import.meta.url, and return deep clones so tests cannot cross-contaminate.
+T3.2.14: Add a root package.json that is private, declares `"type": "module"`, exposes `"test": "node --test"`, and has zero dependencies.
+T3.2.15: Extract timer state transitions from TimersUI into a pure module: applyTick(items, deltaSeconds), applyShift(items, deltaSeconds), restartTimerState(timer), and summarizeTimers(items). They mutate their input in place and return `{ changed, expired }`, with `expired` listing the timers that crossed zero, matching current semantics exactly. TimersUI keeps rendering, audio, toasts, and store.commit().
+T3.2.16: Keep elapsed seconds an explicit parameter so tests need no clock injection; TimersUI keeps the performance.now() accumulator and the 30 s persist interval.
+T3.2.17: Reserve tests/migration.test.js as a scaffold that loads the frozen v1 fixtures; its assertions land with STORY-2.1, but the file and fixtures exist now.
+T3.2.18: Re-run the manual smoke checklist after the extraction and diff the result against the STORY-3.0 baseline.
+T3.2.19: Update README.md with the tests/ and timers-logic.js entries in the project layout, a Testing section (command, Node floor, how to add a fixture), and the offline/no-dependency guarantee.
+T3.2.20: Update the dashboard counts and append the execution log entry.
+
+Test coverage matrix
+
+| Test file | Logic under test | Representative assertions |
+| --- | --- | --- |
+| tests/core.test.js | Defaults, sanitisation, allow-lists, cross-reference pruning, formatting | schemaVersion is always forced to SCHEMA_VERSION; clamps hold (grid size 4-500, token radius 4-2000, combat round >= 1); invalid ids regenerate with the right prefix; data:text/html and javascript: URLs are rejected while png/jpeg/webp/gif/avif base64 are accepted; token hp/maxHp pair up and defeated follows hp <= 0; combat tokenId is cleared when the token is gone and activeId when combat is inactive; fog rects under 1 px and polygons under 3 points are dropped; logs trim to 80 non-empty entries |
+| tests/session.test.js | Snapshot shape, envelope and bare-state tolerance, rejection matrix, idempotence | snapshot carries app id, schemaVersion, ISO savedAt, and a deep copy; each corrupt fixture throws with its specific message; unknown keys are dropped; parse does not mutate input; parse-then-normalize is idempotent |
+| tests/timers.test.js | Tick, shift, restart, summary | only running unexpired timers decrement; sub-second remainder changes nothing; expiry sets remainingSec 0, expired true, running false, notified false and is reported once; shift clamps at zero and reports only newly expired timers; a positive shift resurrects an expired timer and clears notified; summarizeTimers drives the global pause button |
+| tests/timers-ui.test.js | TimersUI wiring through Store | construction renders; tick advances and expires the real state; bulk shift runs through the store; restart refills; global pause freezes the countdown |
+| tests/migration.test.js | Frozen v1 fixture normalisation | no section is lost or altered for any frozen fixture (scaffold now, assertions in M2) |
+| tests/helpers/ | Test seams, not a suite | storage shim, document shim, fixture loader |
+
+Behaviour the tests must pin rather than "fix"
+
+The global paused flag is checked by the caller, so the pure functions must not read it.
+applyShift deliberately does not cap remainingSec at durationSec; a test must lock in that current behaviour instead of silently changing it.
+Shift reports an expiry only for timers that were not already expired, and exhaustion rewinds at the zero boundary rather than going negative.
+
+Implementation sequence
+
+Step 1: Baseline audit and fixture freeze (STORY-3.0). Deliverable: tests/fixtures/* plus a section 14 entry. Verify: every fixture loads or is rejected exactly as documented in the running app.
+Step 2: Harness bootstrap. Deliverable: package.json, tests/helpers/, one placeholder suite. Verify: bare `node --test` passes from the repository root; the placeholder is then deleted.
+Step 3: Tests against unchanged code: core.test.js and session.test.js. No src/ edits. Surprising behaviour is recorded as a known issue, not patched.
+Step 4: Timer extraction into timers-logic.js with TimersUI delegating to it. Verify in the browser: existing timers keep counting, expiry toast and chime still fire, bulk shift and pause all still work, and a session saved in step 1 still loads.
+Step 5: tests/timers.test.js against the extracted module, then a red/green demonstration: temporarily revert one clamp and confirm the suite fails.
+Step 6: Storage-seam tests for saveNow(), clearAutosave(), and loadAutosave() using the memory-storage and dom shims, including the quota path returning false.
+Step 7: Documentation and logging: README Testing section, dashboard counts, section 14 entry summarising files, commands, and results.
+
+Milestone exit criteria
+
+`node --test` run from the repository root passes with no network access, no dependency install, and no browser profile required.
+Every behaviour in the coverage matrix has at least one assertion.
+The suite is demonstrated red by reverting one sanctioned clamp, then restored to green.
+The only production refactor is the timer extraction, and the smoke checklist matches the STORY-3.0 baseline.
+A session exported before Milestone 1 still loads after it, with no data loss.
+README documents the command and Node floor, and the project layout matches the tree.
+STORY-3.0 and STORY-3.2 are marked COMPLETE only after all of the above, with section 14 entries recording commits and test output.
+
+Browser verification checklist (executed 2026-12-08; kept as the regression procedure)
+
+Run at http://127.0.0.1:8123 after `python3 run.py`, in Chromium or Firefox, with DevTools open.
+
+1. Load the app and confirm the console is free of errors and the Network tab shows no failed requests.
+2. Load `tests/fixtures/session-v1-full.json` with Load, then again by dragging it onto the window. Each time confirm: the session name, 3 timer cards (running torch, expired spell, paused potion), 2 tokens, 3 fog shapes, 2 notes, and 2 combatants.
+3. Confirm the torch counts down, then press +10 minutes and confirm every remaining timer moves forward.
+4. Shorten a timer to a few seconds with the edit dialog and confirm the expiry toast and chime; press play to restart it.
+5. Press Pause all, confirm countdowns freeze, resume, and confirm they continue.
+6. Load `tests/fixtures/corrupt-newer-version.json` and `tests/fixtures/corrupt-empty-state.json`; confirm the exact rejection messages from tests/fixtures/README.md appear as toasts.
+7. Save to a JSON file, reload the page, and confirm autosave restored the session unchanged.
+
+Executed on 2026-12-08 with a throwaway Playwright 1.65.2 + Chromium headless-shell harness (installed under `tmp-browser/`, never added to package.json, deleted after the run). All 33 checks passed, including steps 1-7 above and every fixture through the Load input. Re-run this checklist after any change to persistence, the session pipeline, or the timer panel; the oversized-URL, quota-failure, and rejection-message cases are already covered automatically by `node --test`.
+
+Recorded decisions
+
+package.json is accepted: zero dependencies, explicit ESM mode, and `npm test` as a convenience alias while `node --test` stays canonical.
+Pure extraction is preferred over DOM simulation: jsdom is rejected as a dependency, and the DOM-touching layer stays in manual smoke scope and, later, in INTEGRATION-04.
+Test-only global shims are preferred over changing Store: production keeps reading globalThis.localStorage, and helpers install the shim before each test. If Milestone 2 needs a storage seam for IndexedDB, it is added there, not here.
+
+Known issues carried forward (recorded during STORY-3.0)
+
+Recorded for visibility only; none may be fixed inside M1.
+
+The quota branch of Store.saveNow() throws when `document` is unavailable, because toast() runs inside the catch block.
+normalizeTimer() allows remainingSec up to 315,360,000 seconds (roughly ten years) while durationSec is capped at 31,536,000, so an imported timer can start over-long.
+parseSessionJson() rejects any schemaVersion below 1 and any version above the current one; the versioned migration pipeline required by INTEGRATION-01 does not exist yet.
+applyShift() does not cap remainingSec at durationSec, so a large forward shift leaves a timer with more time than its nominal duration (pinned by a test, not fixed).
+TimersUI.render() re-applies the first preset (torch, 60 minutes) to the add-timer form on every render, so the minutes field resets after any commit while a GM may be typing into it.
 
 AI Agent Implementation & Task Tracking Plan
 OSR Virtual Tabletop (VTT)
@@ -247,8 +439,10 @@ Objective: Improve licensing clarity, regression protection, and public accessib
 STORY-3.2: Automated Unit Tests via Node Test Runner
 
 Priority: P0
-Status: NOT_STARTED
+Status: COMPLETE
 Primary Files: tests/, src/core.js, src/session.js, src/timers.js, README.md
+
+Expanded breakdown for this milestone: see MILESTONE 1 above (T3.2.11-T3.2.20, coverage matrix, exit criteria).
 
 Tasks
 
@@ -454,12 +648,12 @@ Update this dashboard as work progresses.
 Epic	Stories	Completed	Status
 EPIC-01 Gameplay & Table UX	4	0/4	NOT_STARTED
 EPIC-02 Storage & Performance	2	0/2	NOT_STARTED
-EPIC-03 Repository & Developer Polish	3	0/3	NOT_STARTED
+EPIC-03 Repository & Developer Polish	4	2/4	IN_PROGRESS
 EPIC-04 PDF Export & Import	2	0/2	NOT_STARTED
 EPIC-05 Players & Commands	2	0/2	NOT_STARTED
 EPIC-06 Discord Integration	2	0/2	NOT_STARTED
 EPIC-07 World Clock & Weather	2	0/2	NOT_STARTED
-TOTAL	17	0/17	NOT_STARTED
+TOTAL	18	2/18	IN_PROGRESS
 
 14. Agent Execution Log
 
@@ -522,3 +716,213 @@ After the audit, start with EPIC-02 / STORY-2.1 (IndexedDB migration) and EPIC-0
 Then proceed through the dependency graph, updating this task document continuously.
 
 Final objective: Deliver a stable, offline-first OSR Virtual Tabletop with synchronized GM/Player views, complete exploration and combat management, structured player inventories, PDF tools, optional Discord integration, and persistent campaign time and weather.
+
+--------------------------------------------------------------------------
+Implementation Log Entry 1
+--------------------------------------------------------------------------
+
+Date: 2026-12-08
+Epic: EPIC-03
+Story: STORY-3.0
+Task IDs: T3.0.2, T3.0.3, T3.0.4, T3.0.5, T3.0.6, T3.0.7, T3.0.9, T3.0.10, T3.0.11
+Status: TESTING
+
+Baseline commit: 930414b
+
+Files Modified:
+
+tests/fixtures/ (16 fixtures)
+tests/fixtures/README.md
+project-tasks-foundation.md
+
+Implementation Summary:
+
+Captured the frozen schemaVersion 1 corpus before any production change: envelope
+fixtures for a full table, a minimal table, an uploaded map, and unknown-key
+tolerance; the bare autosave payload; nine rejection fixtures; and two
+hostile-input fixtures (unsafe data URLs and __proto__ keys). Every fixture has a
+documented expected outcome in tests/fixtures/README.md, and none is generated
+from the code under test.
+
+Verified the serving path for the app shell, all modules, and map assets, and
+that every relative import in src/ resolves.
+
+Tests Executed:
+
+node --test fixture validation through parseSessionJson - green.
+curl: 200 for /, src/main.js, src/timers.js, src/timers-logic.js, src/core.js,
+styles.css, images/map_OSR.jpg.
+Relative-import walk over src/ - no missing targets.
+
+Issues / Blockers:
+
+T3.0.1 (console clean) and the in-app load check in T3.0.8 could not run: this
+environment has no working browser. The snap Firefox launcher fails with
+"cannot create transient scope: DBus error", the bundled binary cannot run
+against the host glibc, and no Chromium is installed. Fixtures were therefore
+validated through the same parse/normalize pipeline the Load button uses, not
+through the UI. Baseline console output and the quota-bound autosave size remain
+unrecorded.
+
+Next Tasks:
+
+T3.0.1 and T3.0.8 in a real browser; then T3.2.18.
+
+--------------------------------------------------------------------------
+Implementation Log Entry 2
+--------------------------------------------------------------------------
+
+Date: 2026-12-08
+Epic: EPIC-03
+Story: STORY-3.2
+Task IDs: T3.2.1-T3.2.17, T3.2.19, T3.2.20
+Status: TESTING
+
+Files Modified:
+
+package.json
+src/timers-logic.js
+src/timers.js
+tests/core.test.js
+tests/session.test.js
+tests/timers.test.js
+tests/timers-ui.test.js
+tests/migration.test.js
+tests/helpers/memory-storage.js
+tests/helpers/dom-shim.js
+tests/helpers/fixtures.js
+README.md
+project-tasks-foundation.md
+
+Implementation Summary:
+
+Added a zero-dependency node:test harness and extracted the timer state
+transitions from TimersUI into src/timers-logic.js (applyTick, applyShift,
+restartTimerState, summarizeTimers); TimersUI now delegates while keeping
+rendering, audio, toasts, and store commits. Added memory-storage, document, and
+fixture helpers; core, session, timer, timer-panel wiring, and migration
+scaffold suites; a private ESM package.json exposing npm test; and a README
+Testing section.
+
+Tests Executed:
+
+node --test - 91 tests, 88 pass, 0 fail, 3 todo (migration placeholders), about
+2.6 s.
+Differential harness against the pre-refactor tick/shift logic - 8,800
+randomized cases, identical states and expiry lists.
+Red/green demonstration - lowering the grid-size clamp minimum from 4 to 5
+produced exactly one failing test; restoring it returned the suite to green.
+
+Issues / Blockers:
+
+T3.2.18 (in-browser smoke diff) is blocked by the same browser limitation as
+STORY-3.0. The refactor is instead covered by the differential harness and by a
+fake-DOM wiring test that drives the real TimersUI and Store. STORY-3.0 and
+STORY-3.2 stay at TESTING until a human can run the app in a browser.
+
+Next Tasks:
+
+T3.2.18 in a browser, then STORY-2.1 (IndexedDB autosave) with the
+tests/migration.test.js todos filled in.
+
+--------------------------------------------------------------------------
+Implementation Log Entry 3
+--------------------------------------------------------------------------
+
+Date: 2026-12-08
+Epic: EPIC-03
+Story: STORY-3.0, with STORY-3.2
+Task IDs: T3.0.7, T3.0.9, T3.0.10 plus corpus guards
+Status: TESTING
+
+Files Modified:
+
+tests/core.test.js
+tests/migration.test.js
+tests/fixtures/README.md
+project-tasks-foundation.md
+
+Implementation Summary:
+
+Closed the baseline gaps that do not need a browser. Recorded the call-time
+browser-API inventory and the baseline autosave sizes for the frozen fixtures.
+Proved the 24 MB data-URL cap with an in-memory test instead of committing a
+24 MB fixture. Added corpus-integrity guards: every fixture must appear in
+tests/fixtures/README.md, and exactly one fixture may be deliberately invalid
+JSON.
+
+Also exhausted the browser options for T3.0.1, T3.0.8, and T3.2.18. The snap
+launcher still fails on the DBus transient scope. Running the bundled binary
+against the core24 loader fails with "Couldn't load XPCOM" because
+/proc/self/exe resolves to the loader rather than the Firefox directory; a
+retargeted ELF interpreter with a workspace symlink farm worked piecemeal but
+the sandbox strips foreign-target links when the command ends. No browser is
+available in this environment.
+
+Tests Executed:
+
+node --test - 94 tests, 91 pass, 0 fail, 3 todo, about 2.5 s.
+Module import probe over src/ - every module imports under Node except main.js,
+which touches document at module scope.
+
+Issues / Blockers:
+
+The three browser-only tasks stay blocked. They are accurate to leave at
+TESTING rather than COMPLETE.
+
+Next Tasks:
+
+T3.0.1, T3.0.8, T3.2.18 in a browser; then STORY-2.1.
+
+--------------------------------------------------------------------------
+Implementation Log Entry 4
+--------------------------------------------------------------------------
+
+Date: 2026-12-08
+Epic: EPIC-03
+Story: STORY-3.0 and STORY-3.2
+Task IDs: T3.0.1, T3.0.8, T3.2.18
+Status: COMPLETE
+
+Files Modified:
+
+project-tasks-foundation.md
+
+Implementation Summary:
+
+Cleared the browser blocker and ran the real application. A throwaway
+Playwright 1.65.2 + Chromium headless-shell harness was installed under
+tmp-browser/ (workspace-local cache because the npm cache is read-only), kept
+out of package.json, and deleted after the run. It starts `python3 run.py`,
+drives the real UI, and asserts 33 checks:
+
+- boot with a clean console, version badge, timer panel rendered
+- a timer created through the add form counts down (1:00 -> 0:57)
+- bulk +10 minutes advances it (0:57 -> 10:57)
+- the full fixture loads with 3 cards, correct labels, and the expired styling
+- all 7 loadable fixtures load through the Load input with a success toast
+- all 9 rejected fixtures produce their documented message
+- autosave restores the session after a hard reload
+- player view hides GM-only controls and GM view restores them
+- no unexpected console errors, page errors, or failed asset requests
+- each rejected file logs exactly one expected diagnostic (9 for 9)
+
+Screenshots were reviewed: GM view showed the three timer cards, both tokens,
+fog, grid, and combat HP (8/8, 5/12); player view hid the GM toolbar, the
+timer bulk controls, and the hidden ghoul token.
+
+Tests Executed:
+
+Playwright browser smoke - 33/33 checks passed.
+node --test - 94 tests, 91 pass, 0 fail, 3 todo, about 2.5 s.
+
+Issues / Blockers:
+
+None. The only console diagnostics were the nine intentional "load failed"
+logs for rejected fixtures, asserted as expected. No third-party dependency was
+added to the project.
+
+Next Tasks:
+
+Milestone 1 is complete. Start Milestone 2 with STORY-2.1 (IndexedDB autosave)
+and fill in the tests/migration.test.js todos.

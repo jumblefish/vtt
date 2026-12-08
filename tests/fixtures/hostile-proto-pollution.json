@@ -1,0 +1,83 @@
+{
+  "app": "osr-remote-vtt",
+  "schemaVersion": 1,
+  "savedAt": "2026-11-30T20:00:00.000Z",
+  "state": {
+    "schemaVersion": 1,
+    "meta": {
+      "name": "Blank table",
+      "createdAt": "2026-11-30T20:00:00.000Z",
+      "updatedAt": "2026-11-30T20:00:00.000Z",
+      "__proto__": {
+        "nested": true
+      }
+    },
+    "timers": {
+      "paused": false,
+      "items": []
+    },
+    "map": {
+      "source": {
+        "kind": "builtin",
+        "key": "modern",
+        "src": "images/map_modern.jpg",
+        "dataUrl": null,
+        "name": "White Plume Mountain — Illustrated"
+      },
+      "grid": {
+        "enabled": false,
+        "size": 40,
+        "opacity": 0.22,
+        "color": "#e0b15c"
+      },
+      "overlay": {
+        "enabled": false,
+        "name": "",
+        "dataUrl": null,
+        "opacity": 0.55
+      },
+      "notes": {
+        "enabled": true,
+        "items": []
+      },
+      "fog": {
+        "enabled": true,
+        "ops": []
+      }
+    },
+    "tokens": [
+      {
+        "__proto__": {
+          "polluted": true
+        },
+        "id": "token_p1",
+        "name": "P",
+        "type": "player",
+        "x": 10,
+        "y": 10
+      }
+    ],
+    "combat": {
+      "mode": "side",
+      "active": false,
+      "round": 1,
+      "activeId": null,
+      "activeSide": null,
+      "initiative": {
+        "party": 0,
+        "monster": 0
+      },
+      "sync": true,
+      "skipDefeated": true,
+      "items": [],
+      "log": []
+    },
+    "audio": {
+      "enabled": true,
+      "volume": 0.6
+    },
+    "__proto__": {
+      "polluted": true
+    }
+  }
+}

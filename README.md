@@ -73,6 +73,15 @@ Player view is a presentation mode on the same screen. It hides GM-only UI, but 
 ├── index.html              app shell and static toolbar markup
 ├── styles.css              design system, layout, and responsive rules
 ├── run.py                  local static server + browser launcher
+├── package.json            test script and explicit ESM mode (no dependencies)
+├── tests/                  node:test suite, frozen fixtures, and helpers
+│   ├── core.test.js        state defaults, sanitisation, formatting
+│   ├── session.test.js     snapshot validation and the autosave store
+│   ├── timers.test.js      pure timer transitions
+│   ├── timers-ui.test.js   timer panel wiring against a fake DOM
+│   ├── migration.test.js   frozen v1 fixtures and migration scaffold
+│   ├── fixtures/           frozen session corpus (see its README)
+│   └── helpers/            storage, DOM, and fixture helpers
 ├── images/
 │   ├── map_OSR.jpg         classic White Plume Mountain map
 │   └── map_modern.jpg      illustrated White Plume Mountain map
@@ -81,6 +90,7 @@ Player view is a presentation mode on the same screen. It hides GM-only UI, but 
 │   ├── core.js             state schema, sanitisation, storage, utilities
 │   ├── map.js              canvas map, pan/zoom, grid, fog, notes, tokens
 │   ├── timers.js           timers, presets, global pause, bulk adjust, chime
+│   ├── timers-logic.js     pure tick, shift, and restart transitions
 │   ├── tokens.js           token list and inspector
 │   ├── combat.js           initiative, HP, turn order, token sync
 │   ├── notes.js            pinned-note panel
@@ -115,6 +125,33 @@ The saved file is a single object:
 ```
 
 Timer durations and remaining values are stored as integer seconds. UI conversions use OSR turns (10 minutes) and rounds (10 seconds). Uploaded maps, overlays, and token portraits are embedded as base64 data URLs so a session remains self-contained.
+
+## Testing
+
+The state, session, and timer logic has an automated suite built on Node's
+built-in test runner. There is no test framework, no install step, and no
+browser required.
+
+```bash
+node --test
+```
+
+Run it from the repository root with Node 22 or newer (developed and verified
+on v24.22.1). `npm test` runs the same command. The suite never touches the
+network or a real browser profile, and storage tests install a Map-backed
+`localStorage` shim.
+
+| Test file | Covers |
+| --- | --- |
+| `tests/core.test.js` | State defaults, sanitisation, id and data-URL allow-lists, cross-reference pruning, formatting helpers. |
+| `tests/session.test.js` | Snapshot envelope, the corrupt-file rejection matrix, bare-state payloads, and the autosave store including the quota path. |
+| `tests/timers.test.js` | Pure tick, bulk-shift, restart, and panel-summary transitions. |
+| `tests/timers-ui.test.js` | The timer panel driving those transitions through a real `Store` against a fake DOM. |
+| `tests/migration.test.js` | Frozen `schemaVersion` 1 fixtures; version 2 migration assertions arrive with the IndexedDB work. |
+
+`tests/fixtures/` holds the frozen session corpus with a documented expected
+result for every file. Read `tests/fixtures/README.md` before changing one;
+fixtures are never edited to make a test pass.
 
 ## Browser notes
 

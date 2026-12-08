@@ -1,0 +1,12 @@
+{
+  "app": "some-other-vtt",
+  "schemaVersion": 1,
+  "state": {
+    "timers": {
+      "items": []
+    },
+    "map": {},
+    "tokens": [],
+    "combat": {}
+  }
+}

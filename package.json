@@ -1,0 +1,10 @@
+{
+  "name": "osr-remote-vtt",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Local-first OSR virtual tabletop. Runs from static files with no build step and no dependencies.",
+  "type": "module",
+  "scripts": {
+    "test": "node --test"
+  }
+}
