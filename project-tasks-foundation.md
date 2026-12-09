@@ -340,6 +340,66 @@ No new dependency: the harness was throwaway and the project still has none.
 
 Dependencies: Milestone 2 migration pipeline (Store.restore reuses migrateState).
 
+MILESTONE 4 - AUTOMATIC IMAGE DOWNSCALING AND COMPRESSION
+
+Priority: P1
+Status: COMPLETE - upload optimization shipped and verified in a browser on 2026-12-09 (section 14)
+Primary Files: src/image-optimizer.js, src/ui.js, src/map.js, src/tokens.js, tests/image-optimizer.test.js, README.md, project-tasks-foundation.md
+
+Objective: keep uploaded maps, overlays, and portraits small and render-friendly by scaling them proportionally, choosing an encoding that respects transparency, and telling the GM exactly what changed.
+
+Scope boundaries
+
+Upload pipeline only. Fog, tokens, combat, storage, and schema behaviour are untouched; optimized data URLs feed the existing state model.
+No image library: the browser decodes, draws, and encodes through canvas, and the decisions live in a pure module.
+Optimization happens once, before persistence, so IndexedDB and exported sessions carry the smaller asset.
+
+Verified starting conditions
+
+src/ui.js had one resizeImageFile(file, 512, 0.88) helper used only for portraits. It filled the canvas with #151a24 before drawing, which destroyed transparency, and it always used 512 px regardless of asset type.
+Map and overlay uploads used readFileAsDataURL directly, so a 6000 px scan was stored and rendered at full size.
+There was no optimizer notification and no alpha detection; PNG uploads were re-encoded as PNG, everything else as JPEG.
+
+Design as implemented
+
+src/image-optimizer.js is pure and DOM-free: fitWithin(), planImage(), chooseImageFormat(), typeHasAlphaChannel(), hasTransparentPixels(), and encodingIsWorthKeeping().
+Limits are 4096 px for maps and overlays and 512 px for portraits; fitWithin() scales by the longest edge and rounds, keeping the aspect ratio.
+planImage() leaves within-limit uploads alone unless their data URL exceeds 1.6 M characters, in which case they are recompressed at their existing dimensions.
+chooseImageFormat() picks WebP at 0.85 for both opaque and transparent images, JPEG at 0.85 when WebP is unavailable and the image is opaque, and PNG when WebP is unavailable and the image has alpha.
+ui.js draws to a canvas with no background fill, scans alpha in 256-row bands so a 4096 px image does not allocate a huge pixel buffer, probes canvas WebP support once, and keeps the original when a re-encode would not be smaller (unless a resize happened).
+map.js and tokens.js call optimizeImageFile() with the right limit and label, then toast the resulting message such as "Map optimized: 5000x200 -> 4096x164 - 170 KB -> 19 KB".
+
+Tasks
+
+T2.2.1: Audit the existing image upload pipeline - done.
+T2.2.2: Implement image dimension inspection - done (naturalWidth/naturalHeight before planning).
+T2.2.3: Add map image resizing above 4096 px - done, including overlays.
+T2.2.4: Add token portrait resizing above 512 px - done.
+T2.2.5: Implement proportional scaling with an offscreen canvas - done.
+T2.2.6: Detect transparency requirements - done (JPEG skipped; PNG/WebP/GIF/AVIF scanned).
+T2.2.7: Implement WebP encoding at approximately 0.85 quality - done.
+T2.2.8: Add JPEG fallback for opaque images - done, and PNG fallback for transparent images.
+T2.2.9: Preserve transparency when encoding transparent images - done (no background fill; alpha-aware format).
+T2.2.10: Add an optimization notification with before/after dimensions and sizes - done.
+T2.2.11: Test image upload, rendering, and export - done (unit plus browser).
+
+Acceptance Criteria
+
+Oversized maps are scaled to a maximum 4096 px longest edge - yes; 5000x200 became 4096x164.
+Oversized portraits are scaled to a maximum 512 px longest edge - yes; 900x900 became 512x512.
+Image proportions are maintained - yes; the fitted ratio stayed within 1% of the original in tests.
+Transparency is preserved - yes; a transparent portrait kept alpha 0 in the transparent region and 255 elsewhere after WebP encoding.
+Optimization notifications show measurable results - yes; "Map optimized: 5000x200 -> 4096x164 - 170 KB -> 19 KB".
+Normal-sized uploads are not unnecessarily resized - yes; a 300x200 PNG was stored byte-for-byte and produced no optimization toast.
+
+Progress
+
+Done: all of STORY-2.2. The pure planner has 20 unit tests; the canvas pipeline, upload wiring, and notifications are covered by the browser run.
+Verified: 134 tests, 134 pass, 0 fail. Browser run 20/20: oversized map scaled and encoded WebP with a smaller payload; aspect ratio preserved; small map untouched; heavy within-limit map recompressed 4.7 MB to 1.0 MB at 1200x900; transparent portrait scaled to 512 with alpha intact; optimized assets survive autosave, reload, and export/re-import; no console errors.
+No new dependency: the browser harness, including its small PNG generator, was throwaway.
+
+Dependencies: Milestone 1 harness (tests), Milestone 3 storage (persistence checks).
+
 AI Agent Implementation & Task Tracking Plan
 OSR Virtual Tabletop (VTT)
 
@@ -541,7 +601,7 @@ Dependencies: Existing state architecture.
 STORY-2.2: Automatic Image Downscaling & Compression
 
 Priority: P1
-Status: NOT_STARTED
+Status: COMPLETE
 Primary Files: src/ui.js
 
 Tasks
@@ -784,13 +844,13 @@ Update this dashboard as work progresses.
 
 Epic	Stories	Completed	Status
 EPIC-01 Gameplay & Table UX	4	0/4	NOT_STARTED
-EPIC-02 Storage & Performance	2	1/2	IN_PROGRESS
+EPIC-02 Storage & Performance	2	2/2	COMPLETE
 EPIC-03 Repository & Developer Polish	4	2/4	IN_PROGRESS
 EPIC-04 PDF Export & Import	2	0/2	NOT_STARTED
 EPIC-05 Players & Commands	2	0/2	NOT_STARTED
 EPIC-06 Discord Integration	2	0/2	NOT_STARTED
 EPIC-07 World Clock & Weather	2	0/2	NOT_STARTED
-TOTAL	18	3/18	IN_PROGRESS
+TOTAL	18	4/18	IN_PROGRESS
 
 14. Agent Execution Log
 
@@ -1186,3 +1246,54 @@ no dependency was added to the project.
 Next Tasks:
 
 Milestone 4: automatic image downscaling and compression (STORY-2.2).
+
+--------------------------------------------------------------------------
+Implementation Log Entry 7
+--------------------------------------------------------------------------
+
+Date: 2026-12-09
+Epic: EPIC-02
+Story: STORY-2.2
+Task IDs: T2.2.1-T2.2.11
+Status: COMPLETE
+
+Files Modified:
+
+src/image-optimizer.js (new)
+src/ui.js
+src/map.js
+src/tokens.js
+tests/image-optimizer.test.js (new)
+README.md
+project-tasks-foundation.md
+
+Implementation Summary:
+
+Added a pure optimisation planner and rewired the upload pipeline through it.
+src/image-optimizer.js decides whether an upload needs work, fits it
+proportionally inside the limit (4096 px maps and overlays, 512 px portraits),
+chooses WebP at 0.85 with JPEG fallback for opaque images and PNG fallback for
+transparent ones, and scans RGBA bytes for alpha. ui.js draws without a
+background fill, scans alpha in 256-row bands, probes WebP support once, and
+keeps the original when a re-encode would not shrink it. Map, overlay, and
+portrait handlers now pass the correct limit and toast the before/after
+dimensions and sizes.
+
+Tests Executed:
+
+node --test - 134 tests, 134 pass (20 new image-optimizer tests).
+Playwright + Chromium smoke - 20/20: 5000x200 map scaled to 4096x164 in WebP
+(170 KB -> 19 KB) with the aspect ratio preserved; a 300x200 PNG stored
+byte-for-byte with no optimisation toast; a 1200x900 heavy map recompressed
+4.7 MB -> 1.0 MB at the same dimensions; a 900x900 transparent portrait scaled
+to 512x512 with alpha 0 preserved in the transparent region; optimised assets
+survived autosave, reload, and session export/re-import; no console errors.
+
+Issues / Blockers:
+
+None. The browser harness and its PNG generator lived in tmp-browser/ and were
+deleted after the run; no dependency was added to the project.
+
+Next Tasks:
+
+Milestone 5: dual-window synchronization via BroadcastChannel (STORY-1.1).

@@ -38,6 +38,7 @@ ES modules must be served over `http://` (not opened as a `file://` URL). For a 
 | **Token hover cards** (FEAT-07) | Hovering a token opens an interactive card with its description and portrait. Copy text or copy the image with one click; pin the card to keep it open. The image copy uses the clipboard image API and falls back to copying the data URL when unsupported. |
 | **Combat tracker** (FEAT-08) | OSR-style side initiative (1d6 per side) or individual initiative (1d20 + modifier). Round/turn tracking, next/previous, reset, quick ±1/±5 damage/heal plus custom damage/heal, HP bars, defeated styling, and optional HP/defeated sync to linked map tokens. |
 | **Save & load** (FEAT-09) | Download the entire table as one versioned JSON snapshot: timers, map source/data, overlays, fog paths, notes, tokens with embedded portraits, combat, and audio settings. Loading validates the schema version, rejects corrupt files with a clear error, and hydrates the whole app. |
+| **Upload optimization** (FEAT-10) | Uploaded maps and overlays are scaled proportionally to a 4096 px longest edge and portraits to 512 px, then re-encoded to WebP at ~0.85 quality. Opaque images fall back to JPEG, transparent ones to WebP/PNG so alpha survives, and a toast reports before/after dimensions and sizes. Normal-sized uploads are left byte-for-byte untouched. |
 
 Everything is also autosaved to this browser's IndexedDB. Save a JSON file before clearing site data or moving to another browser.
 
@@ -90,6 +91,7 @@ Player view is a presentation mode on the same screen. It hides GM-only UI, but 
 │   ├── core.js             state schema, sanitisation, storage, utilities
 │   ├── migrations.js       schema-version authority and ordered migrations
 │   ├── storage.js          native IndexedDB autosave backend
+│   ├── image-optimizer.js  pure upload scaling, format, and alpha decisions
 │   ├── map.js              canvas map, pan/zoom, grid, fog, notes, tokens
 │   ├── timers.js           timers, presets, global pause, bulk adjust, chime
 │   ├── timers-logic.js     pure tick, shift, and restart transitions
@@ -194,6 +196,7 @@ network or a real browser profile, and storage tests install a Map-backed
 | `tests/timers-ui.test.js` | The timer panel driving those transitions through a real `Store` against a fake DOM. |
 | `tests/migration.test.js` | Frozen v1 fixtures through the v1 -> v2 migration, sequential-chain and rejection tests, and no-downgrade guarantees. |
 | `tests/storage.test.js` | Autosave records and serialised writes, restore and v1 -> v2 record migration, verified legacy migration, quota/transient failures, and a 50 MB+ session round-trip. |
+| `tests/image-optimizer.test.js` | Map/portrait scaling limits, aspect preservation, WebP/JPEG/PNG format choice, transparency scanning, and the keep-or-replace decision. |
 
 `tests/fixtures/` holds the frozen session corpus with a documented expected
 result for every file. Read `tests/fixtures/README.md` before changing one;

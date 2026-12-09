@@ -7,9 +7,10 @@ import {
   copyText,
   escapeHtml,
   isBitmapImageFile,
-  resizeImageFile,
+  optimizeImageFile,
   toast,
 } from "./ui.js";
+import { PORTRAIT_MAX_EDGE } from "./image-optimizer.js";
 
 export class TokensUI {
   constructor(store, mapView) {
@@ -494,13 +495,15 @@ export class TokensUI {
       return;
     }
     try {
-      token.image = await resizeImageFile(file, 512, 0.88);
+      const optimized = await optimizeImageFile(file, { maxEdge: PORTRAIT_MAX_EDGE, label: "Portrait" });
+      token.image = optimized.dataUrl;
       this.renderList();
       this.renderInspector();
       this.mapView.requestRender();
       this.store.touch();
       this.store.saveSoon();
       toast("Portrait updated.", "success", 2200);
+      if (optimized.changed) toast(optimized.message, "info", 6000);
     } catch (error) {
       console.error(error);
       toast("Could not read that portrait image.", "error");

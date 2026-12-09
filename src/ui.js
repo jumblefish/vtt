@@ -1,5 +1,14 @@
 /* Shared browser UI helpers: toasts, dialogs, clipboard, files, images. */
 
+import {
+  PORTRAIT_MAX_EDGE,
+  chooseImageFormat,
+  encodingIsWorthKeeping,
+  hasTransparentPixels,
+  planImage,
+  typeHasAlphaChannel,
+} from "./image-optimizer.js";
+
 const TOAST_ICONS = {
   info: "◆",
   success: "✓",
@@ -533,23 +542,104 @@ export function downloadJson(filename, data) {
   downloadBlob(filename, blob);
 }
 
-/** Resize an uploaded image and return a data URL, to keep sessions lightweight. */
-export async function resizeImageFile(file, maxDim = 512, quality = 0.88) {
+let webpSupport = null;
+
+/** Probe once: does this canvas encode WebP, or silently fall back to PNG? */
+function canvasSupportsWebp() {
+  if (webpSupport !== null) return webpSupport;
+  try {
+    const canvas = document.createElement("canvas");
+    canvas.width = 1;
+    canvas.height = 1;
+    const url = canvas.toDataURL("image/webp");
+    webpSupport = typeof url === "string" && url.startsWith("data:image/webp");
+  } catch {
+    webpSupport = false;
+  }
+  return webpSupport;
+}
+
+/** Scan the rendered pixels in bands so a 4096px image does not spike memory. */
+function canvasHasAlpha(ctx, width, height) {
+  const band = 256;
+  for (let y = 0; y < height; y += band) {
+    const rows = Math.min(band, height - y);
+    if (hasTransparentPixels(ctx.getImageData(0, y, width, rows).data)) return true;
+  }
+  return false;
+}
+
+function unchangedImage(dataUrl, width, height, type) {
+  return {
+    dataUrl,
+    changed: false,
+    resized: false,
+    message: "",
+    original: { width, height, bytes: dataUrl.length, type },
+    optimized: { width, height, bytes: dataUrl.length, mime: type },
+  };
+}
+
+function describeOptimization(result, label) {
+  const { original, optimized } = result;
+  const dimensions = result.resized
+    ? `${original.width}×${original.height} → ${optimized.width}×${optimized.height}`
+    : `${optimized.width}×${optimized.height} kept`;
+  return `${label} optimized: ${dimensions} · ${formatBytes(original.bytes)} → ${formatBytes(optimized.bytes)}`;
+}
+
+/**
+ * Decode an uploaded bitmap, downscale it when it exceeds the limit, and
+ * re-encode it (WebP, with a JPEG or PNG fallback that respects transparency).
+ * Returns the data URL plus before/after details so callers can notify the GM.
+ */
+export async function optimizeImageFile(file, { maxEdge = PORTRAIT_MAX_EDGE, label = "Image" } = {}) {
   const dataUrl = await readFileAsDataURL(file);
-  const img = await imageElement(dataUrl);
-  const w = img.naturalWidth || img.width;
-  const h = img.naturalHeight || img.height;
-  const ratio = Math.min(1, maxDim / Math.max(w, h));
-  if (ratio === 1 && dataUrl.length < 1_600_000) return dataUrl;
+  const image = await imageElement(dataUrl);
+  const width = image.naturalWidth || image.width;
+  const height = image.naturalHeight || image.height;
+
+  const plan = planImage({ width, height, bytes: dataUrl.length, maxEdge });
+  if (!plan.optimize) return unchangedImage(dataUrl, width, height, file.type);
+
   const canvas = document.createElement("canvas");
-  canvas.width = Math.max(1, Math.round(w * ratio));
-  canvas.height = Math.max(1, Math.round(h * ratio));
+  canvas.width = plan.width;
+  canvas.height = plan.height;
   const ctx = canvas.getContext("2d");
-  ctx.fillStyle = "#151a24";
-  ctx.fillRect(0, 0, canvas.width, canvas.height);
-  ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
-  const mime = file.type === "image/png" ? "image/png" : "image/jpeg";
-  return canvas.toDataURL(mime, quality);
+  if (!ctx) throw new Error("Canvas 2D is not available in this browser");
+  ctx.drawImage(image, 0, 0, plan.width, plan.height);
+
+  const hasAlpha = typeHasAlphaChannel(file.type) && canvasHasAlpha(ctx, plan.width, plan.height);
+  const format = chooseImageFormat({ hasAlpha, webpSupported: canvasSupportsWebp() });
+
+  let encoded = canvas.toDataURL(format.mime, format.quality);
+  let mime = format.mime;
+  if (format.mime === "image/webp" && !encoded.startsWith("data:image/webp")) {
+    const fallback = format.preservesAlpha
+      ? { mime: "image/png", quality: undefined }
+      : { mime: "image/jpeg", quality: format.quality };
+    encoded = canvas.toDataURL(fallback.mime, fallback.quality);
+    mime = fallback.mime;
+  }
+
+  if (!encodingIsWorthKeeping({
+    originalChars: dataUrl.length,
+    encodedChars: encoded.length,
+    resized: plan.resized,
+  })) {
+    return unchangedImage(dataUrl, width, height, file.type);
+  }
+
+  const result = {
+    dataUrl: encoded,
+    changed: true,
+    resized: plan.resized,
+    original: { width, height, bytes: dataUrl.length, type: file.type },
+    optimized: { width: plan.width, height: plan.height, bytes: encoded.length, mime },
+    message: "",
+  };
+  result.message = describeOptimization(result, label);
+  return result;
 }
 
 export function formatBytes(bytes) {

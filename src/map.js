@@ -8,9 +8,10 @@ import {
   escapeHtml,
   isBitmapImageFile,
   openFormDialog,
-  readFileAsDataURL,
+  optimizeImageFile,
   toast,
 } from "./ui.js";
+import { MAP_MAX_EDGE, OVERLAY_MAX_EDGE } from "./image-optimizer.js";
 
 const MIN_FOG_RADIUS = 8;
 const MAX_FOG_RADIUS = 320;
@@ -638,13 +639,14 @@ export class MapView {
       return;
     }
     try {
-      const dataUrl = await readFileAsDataURL(file);
+      const optimized = await optimizeImageFile(file, { maxEdge: MAP_MAX_EDGE, label: "Map" });
       this.scaleOnNextLoad = Boolean(this.img);
-      this.mapState.source = { kind: "data", key: null, src: null, dataUrl, name: file.name || "Uploaded map" };
+      this.mapState.source = { kind: "data", key: null, src: null, dataUrl: optimized.dataUrl, name: file.name || "Uploaded map" };
       this.closeTooltip();
       this.selectToken(null);
       this.store.commit("map");
       toast(`Map loaded: ${file.name}`, "success", 3200);
+      if (optimized.changed) toast(optimized.message, "info", 6500);
     } catch (error) {
       console.error(error);
       toast("Could not read that image.", "error");
@@ -665,15 +667,16 @@ export class MapView {
       return;
     }
     try {
-      const dataUrl = await readFileAsDataURL(file);
+      const optimized = await optimizeImageFile(file, { maxEdge: OVERLAY_MAX_EDGE, label: "Overlay" });
       this.mapState.overlay = {
         enabled: true,
         name: file.name || "Overlay image",
-        dataUrl,
+        dataUrl: optimized.dataUrl,
         opacity: this.mapState.overlay.opacity || 0.55,
       };
       this.store.commit("map");
       toast(`Overlay loaded: ${file.name}. Use the Layers panel to adjust opacity.`, "success", 4000);
+      if (optimized.changed) toast(optimized.message, "info", 6500);
     } catch (error) {
       console.error(error);
       toast("Could not read that overlay image.", "error");
