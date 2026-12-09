@@ -46,7 +46,7 @@ test("createDefaultState returns the documented empty table", () => {
   assert.equal(state.combat.active, false);
   assert.equal(state.audio.volume, 0.6);
   assert.deepEqual(state.players, []);
-  assert.deepEqual(state.dungeonTurn, { count: 0, wanderEvery: 2, restEvery: 6 });
+  assert.deepEqual(state.dungeonTurn, { count: 0, wanderEvery: 2, restEvery: 6, exhaustion: 0 });
   assert.deepEqual(state.world.clock, { year: 1, month: 1, day: 1, hour: 8, minute: 0 });
   assert.equal(state.world.calendarPreset, "standard");
   assert.equal(state.world.syncWithTimers, true);
@@ -123,9 +123,9 @@ test("bad inventory entries are dropped and quantities clamp", () => {
 
 test("dungeonTurn clamps its counters", () => {
   const state = normalizeState({ dungeonTurn: { count: -5, wanderEvery: 0, restEvery: 999 } });
-  assert.deepEqual(state.dungeonTurn, { count: 0, wanderEvery: 1, restEvery: 100 });
+  assert.deepEqual(state.dungeonTurn, { count: 0, wanderEvery: 1, restEvery: 100, exhaustion: 0 });
   assert.deepEqual(normalizeState({ dungeonTurn: null }).dungeonTurn, {
-    count: 0, wanderEvery: 2, restEvery: 6,
+    count: 0, wanderEvery: 2, restEvery: 6, exhaustion: 0,
   });
 });
 

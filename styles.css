@@ -489,6 +489,77 @@ input[type="color"] { padding: 2px; height: 30px; width: 36px; border: 1px solid
 .timer-count strong { font-size: 17px; line-height: 1.1; font-variant-numeric: tabular-nums; color: var(--gold-bright); }
 .timer-count span { font-size: 8.5px; text-transform: uppercase; letter-spacing: 0.12em; color: var(--text-mute); }
 
+.dungeon-turn {
+  display: grid;
+  gap: 7px;
+  padding: 10px 12px;
+  border-bottom: 1px solid var(--line-soft);
+  background: rgba(8, 11, 16, 0.25);
+}
+.dungeon-turn-head { display: flex; align-items: baseline; gap: 8px; }
+.dungeon-turn-label {
+  font-size: 9px;
+  text-transform: uppercase;
+  letter-spacing: 0.14em;
+  color: var(--text-mute);
+}
+.dungeon-turn-count {
+  margin-left: auto;
+  font-size: 20px;
+  line-height: 1;
+  font-variant-numeric: tabular-nums;
+  color: var(--gold-bright);
+}
+.turn-advance-btn {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  padding: 7px 10px;
+  border: 1px solid #3c4a2f;
+  border-radius: 8px;
+  background: linear-gradient(180deg, #2a3420, #1a2115);
+  color: #d7e5c4;
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+}
+.turn-advance-btn:hover { border-color: #5c7044; background: linear-gradient(180deg, #344226, #202a19); }
+.turn-advance-btn span { font-size: 9px; letter-spacing: 0.08em; opacity: 0.75; }
+.dungeon-turn-procedures {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 12px;
+  font-size: 9.5px;
+  letter-spacing: 0.04em;
+  color: var(--text-mute);
+}
+.dungeon-turn-exhaustion {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 9.5px;
+  text-transform: uppercase;
+  letter-spacing: 0.1em;
+  color: var(--text-mute);
+}
+.dungeon-turn-exhaustion strong {
+  font-size: 13px;
+  color: var(--gold-bright);
+  font-variant-numeric: tabular-nums;
+}
+.turn-step {
+  width: 20px;
+  height: 20px;
+  border-radius: 5px;
+  border: 1px solid #2c3444;
+  background: #0e1219;
+  color: #9aa4b2;
+  font-size: 12px;
+  line-height: 1;
+  cursor: pointer;
+}
+.turn-step:hover { border-color: #8a6a36; color: var(--gold-bright); }
 .timer-bulk { padding: 9px 12px 11px; border-bottom: 1px solid var(--line-soft); background: rgba(8, 11, 16, 0.25); }
 .timer-bulk-title {
   display: flex; align-items: center; justify-content: space-between;

@@ -465,6 +465,70 @@ Player timers tick locally from the last snapshot rather than streaming every ti
 
 Dependencies: Milestone 1 harness, Milestone 3 autosave (a player window disables it).
 
+MILESTONE 6 - DUNGEON TOOLS AND PLAYER/COMMAND FOUNDATIONS
+
+Priority: P1
+Status: IN_PROGRESS - step 1 (STORY-1.2, dungeon turn tracker) complete on 2026-12-09; steps 2-4 remain
+
+Scope: STORY-1.2 (exploration turn tracker), STORY-1.3 (ruler and AoE templates), STORY-5.1 (player records and OSR encumbrance), STORY-5.2 (interactive command bar).
+
+STEP 1 - DUNGEON TURN TRACKER (STORY-1.2)
+
+Status: COMPLETE
+Primary Files: src/turn-tracker.js, src/timers.js, src/core.js, src/migrations.js, styles.css, tests/turn-tracker.test.js, tests/timers-ui.test.js, README.md
+
+Objective: give the GM a one-click exploration turn that advances the counter, burns ten minutes off every timer, and flags the OSR procedure checks.
+
+Design as implemented
+
+src/turn-tracker.js is pure: turnReminders(), reminderText(), clampExhaustion(), and advanceDungeonTurn().
+advanceDungeonTurn() increments dungeonTurn.count and applies the same -600 second shift as the bulk control, so paused timers also lose time (time passes) while already-expired timers are never reported twice. It returns the newly expired timers, which reminder checks are due, and the reminder sentence.
+The v2 dungeonTurn block gains exhaustion (0..9) with a default, so older sessions pick it up through normalisation and no schema bump is needed. It survives autosave, session export, and the player-window projection.
+The timer panel shows the counter to everyone; Advance 1 turn, the procedure intervals, and the exhaustion stepper are GM-only through the existing .gm-only rule, so a launched player window sees the count but cannot advance or leak reminders.
+Reminders are warning toasts: wandering monster check on every second turn, mandatory rest on every sixth, combined into one message when both land (turn 6, 12, ...).
+
+Tasks
+
+T1.2.1: Inspect the timer architecture - done.
+T1.2.2: Introduce persistent dungeonTurn state - done (v2, extended with exhaustion).
+T1.2.3: Add the dungeon turn counter to the UI - done.
+T1.2.4: Implement Advance 1 Dungeon Turn (+10m) - done.
+T1.2.5: Deduct 600 seconds from active timers - done via applyShift(-600).
+T1.2.6: Trigger wandering monster reminders every two turns - done.
+T1.2.7: Trigger mandatory rest reminders every six turns - done.
+T1.2.8: Add optional exhaustion penalty tracking - done (0..9 stepper).
+T1.2.9: Persist turn count and procedure intervals - done (autosave, export, player projection).
+T1.2.10: Test timer expiration and turn-boundary behaviour - done (unit and browser).
+
+Acceptance Criteria
+
+Counter starts at Turn 0 - yes.
+Each turn advances exploration by 10 minutes - yes, and deducts 600 s from every timer.
+Active timers lose 600 seconds - yes; paused timers shift too because time passes, matching the bulk control.
+Every second turn triggers a wandering monster reminder - yes (turns 2, 4, 6...).
+Every sixth turn triggers a rest reminder - yes (turns 6, 12...), combined with the wandering check on shared turns.
+State survives reloads and session exports - yes, including exhaustion.
+
+Progress
+
+Done: STORY-1.2 in full. 167 tests, 167 pass (20 new: turn-tracker and timer-panel behaviour). Browser run 16/16: counter starts at 0; a 1-hour torch becomes 0:00 and expires on turn 6; reminders at turns 2 and 6; exhaustion 2 persists across a reload and a session re-import; the player window mirrors the count (turn 8) while hiding the controls and never showing GM reminders.
+No new dependency.
+
+STEP 2 - RULER AND AOE TEMPLATES (STORY-1.3)
+
+Status: NOT_STARTED
+Tasks T1.3.1-T1.3.10 and the acceptance criteria in the master story below. Map canvas overlays only; no state persistence.
+
+STEP 3 - PLAYER STATUS AND ENCUMBRANCE (STORY-5.1)
+
+Status: NOT_STARTED
+The v2 players container, HP/AC/status/inventory/spell-slot normalisation, and the session pipeline already exist from Milestone 2; this step adds player management, the Party tab, token and combat synchronisation, and tests.
+
+STEP 4 - INTERACTIVE COMMAND BAR (STORY-5.2)
+
+Status: NOT_STARTED
+Depends on step 3 and on the token/pin metadata schema.
+
 AI Agent Implementation & Task Tracking Plan
 OSR Virtual Tabletop (VTT)
 
@@ -572,7 +636,7 @@ Dependencies: None.
 STORY-1.2: OSR Exploration Turn Tracker & Procedure Prompts
 
 Priority: P1
-Status: NOT_STARTED
+Status: COMPLETE
 Primary Files: src/timers.js, src/core.js, index.html
 
 Tasks
@@ -908,14 +972,14 @@ Final implementation summary has been recorded.
 Update this dashboard as work progresses.
 
 Epic	Stories	Completed	Status
-EPIC-01 Gameplay & Table UX	4	1/4	IN_PROGRESS
+EPIC-01 Gameplay & Table UX	4	2/4	IN_PROGRESS
 EPIC-02 Storage & Performance	2	2/2	COMPLETE
 EPIC-03 Repository & Developer Polish	4	2/4	IN_PROGRESS
 EPIC-04 PDF Export & Import	2	0/2	NOT_STARTED
 EPIC-05 Players & Commands	2	0/2	NOT_STARTED
 EPIC-06 Discord Integration	2	0/2	NOT_STARTED
 EPIC-07 World Clock & Weather	2	0/2	NOT_STARTED
-TOTAL	18	5/18	IN_PROGRESS
+TOTAL	18	6/18	IN_PROGRESS
 
 14. Agent Execution Log
 
@@ -1422,3 +1486,63 @@ throwaway browser harness was deleted; no dependency was added.
 Next Tasks:
 
 Milestone 6: dungeon tools and player/command foundations (STORY-1.2, STORY-1.3, STORY-5.1, STORY-5.2).
+
+--------------------------------------------------------------------------
+Implementation Log Entry 9
+--------------------------------------------------------------------------
+
+Date: 2026-12-09
+Epic: EPIC-01
+Story: STORY-1.2
+Task IDs: T1.2.1-T1.2.10
+Status: COMPLETE
+
+Files Modified:
+
+src/turn-tracker.js (new)
+src/core.js
+src/migrations.js
+src/timers.js
+styles.css
+tests/turn-tracker.test.js (new)
+tests/timers-ui.test.js
+tests/core.test.js
+tests/migration.test.js
+README.md
+project-tasks-foundation.md
+
+Implementation Summary:
+
+Added the OSR dungeon turn tracker. src/turn-tracker.js provides pure reminder
+scheduling (wandering every 2 turns, rest every 6, configurable), exhaustion
+clamping, and advanceDungeonTurn(), which increments the persistent turn count
+and applies the same -600 second shift as the bulk control. The v2 dungeonTurn
+block gains a clamped 0..9 exhaustion value with a default, so older sessions
+pick it up through normalisation without a schema bump.
+
+The Time & Light panel now shows the turn counter to everyone, with GM-only
+Advance 1 turn, procedure intervals, and an exhaustion stepper. Advancing
+reports expiries through the existing chime and marks the timers notified, then
+toasts the turn and any due procedure reminder (combined on turn 6, 12, ...).
+Turn count and exhaustion survive autosave, session export, and the player
+window projection; a launched player window shows the count but hides every
+control and never shows GM reminders.
+
+Tests Executed:
+
+node --test - 167 tests, 167 pass, 0 fail (20 new).
+Playwright + Chromium smoke - 16/16: counter starts at 0; a one-hour torch loses
+exactly 600 seconds per turn and burns out on turn 6; wandering reminder on turn
+2; rest reminder on turn 6; exhaustion 2 survives reload and session re-import;
+player window mirrors turn 8 while hiding the advance and exhaustion controls
+and never rendering GM reminder text; no console errors.
+
+Issues / Blockers:
+
+None. Paused timers shift on a turn advance by design (time passes, matching the
+bulk control); this is covered by a unit test. The browser harness was deleted
+and no dependency was added.
+
+Next Tasks:
+
+Milestone 6 step 2: tactical ruler and AoE templates (STORY-1.3).

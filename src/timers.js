@@ -21,6 +21,7 @@ import {
   restartTimerState,
   summarizeTimers,
 } from "./timers-logic.js";
+import { advanceDungeonTurn, clampExhaustion } from "./turn-tracker.js";
 
 const TICK_INTERVAL = 250;
 const PERSIST_INTERVAL = 30_000;
@@ -55,6 +56,9 @@ export class TimersUI {
         case "toggle-global": this.toggleGlobal(); break;
         case "adjust": this.adjustAll(Number(actionEl.dataset.minutes), actionEl); break;
         case "adjust-custom": this.adjustCustom(); break;
+        case "advance-turn": this.advanceTurn(); break;
+        case "exhaustion-dec": this.adjustExhaustion(-1); break;
+        case "exhaustion-inc": this.adjustExhaustion(1); break;
         case "toggle-timer": this.toggleTimer(timerId); break;
         case "restart-timer": this.restartTimer(timerId); break;
         case "edit-timer": this.editTimer(timerId); break;
@@ -86,6 +90,7 @@ export class TimersUI {
   render() {
     const state = this.state;
     const paused = state.timers.paused;
+    const turn = state.dungeonTurn;
     const { activeCount, expiredCount } = summarizeTimers(this.timers);
 
     const statusLabel = paused ? "Paused" : activeCount > 0 ? "Running" : "Idle";
@@ -108,6 +113,26 @@ export class TimersUI {
         <div class="timer-count" title="${activeCount} timer${activeCount === 1 ? "" : "s"} currently counting down">
           <strong>${activeCount}</strong>
           <span>active</span>
+        </div>
+      </div>
+
+      <div class="dungeon-turn" aria-label="Dungeon turn tracker">
+        <div class="dungeon-turn-head">
+          <span class="dungeon-turn-label">Dungeon turn</span>
+          <strong class="dungeon-turn-count" data-turn-count title="Exploration turns elapsed">${turn.count}</strong>
+        </div>
+        <button type="button" class="turn-advance-btn gm-only" data-action="advance-turn" title="Advance exploration by 10 minutes: +1 turn, -10 minutes on every timer, and procedure checks">
+          Advance 1 turn <span aria-hidden="true">+10m</span>
+        </button>
+        <div class="dungeon-turn-procedures gm-only" title="Procedure intervals">
+          <span>Wandering check every ${turn.wanderEvery}</span>
+          <span>Rest every ${turn.restEvery}</span>
+        </div>
+        <div class="dungeon-turn-exhaustion gm-only">
+          <span>Exhaustion</span>
+          <button type="button" class="turn-step" data-action="exhaustion-dec" title="Decrease exhaustion">−</button>
+          <strong data-exhaustion>${turn.exhaustion}</strong>
+          <button type="button" class="turn-step" data-action="exhaustion-inc" title="Increase exhaustion">+</button>
         </div>
       </div>
 
@@ -484,6 +509,28 @@ export class TimersUI {
     }
     this.adjustAll(value);
     input.value = "";
+  }
+
+  advanceTurn() {
+    const result = advanceDungeonTurn(this.state);
+    for (const timer of result.expired) timer.notified = true;
+    if (result.expired.length) this.notifyExpiry(result.expired);
+    this.lastTick = performance.now();
+    this.accumulator = 0;
+    this.store.commit(["timers", "dungeonTurn"]);
+    toast(`Dungeon turn ${result.count} advanced (+10 minutes).`, "info", 2400);
+    if (result.reminder) toast(result.reminder, "warning", 8000);
+    return result;
+  }
+
+  adjustExhaustion(delta) {
+    const turn = this.state.dungeonTurn;
+    const next = clampExhaustion((Number(turn.exhaustion) || 0) + Number(delta));
+    if (next === turn.exhaustion) return next;
+    turn.exhaustion = next;
+    this.store.commit(["dungeonTurn", "timers"]);
+    toast(next > 0 ? `Exhaustion level ${next}.` : "Exhaustion cleared.", "info", 2400);
+    return next;
   }
 
   async clearExpired() {

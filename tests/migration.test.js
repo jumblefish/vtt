@@ -63,7 +63,7 @@ test("loading a frozen v1 fixture loses no data and gains the v2 defaults", () =
 
   // v2 containers are present with defaults.
   assert.deepEqual(state.players, []);
-  assert.deepEqual(state.dungeonTurn, { count: 0, wanderEvery: 2, restEvery: 6 });
+  assert.deepEqual(state.dungeonTurn, { count: 0, wanderEvery: 2, restEvery: 6, exhaustion: 0 });
   assert.deepEqual(state.world.clock, { year: 1, month: 1, day: 1, hour: 8, minute: 0 });
   assert.equal(state.world.syncWithTimers, true);
   assert.equal(state.world.weather.biome, "temperate");
@@ -133,7 +133,7 @@ test("v2 player, dungeon turn, and world data survive a load", () => {
   assert.equal(bram.tokenId, null, "a dangling token link is cleared");
   assert.deepEqual(bram.hp, { current: 3, max: 10 });
 
-  assert.deepEqual(state.dungeonTurn, { count: 7, wanderEvery: 2, restEvery: 6 });
+  assert.deepEqual(state.dungeonTurn, { count: 7, wanderEvery: 2, restEvery: 6, exhaustion: 0 });
   assert.deepEqual(state.world.clock, { year: 2, month: 3, day: 12, hour: 21, minute: 30 });
   assert.equal(state.world.calendarPreset, "greyhawk");
   assert.equal(state.world.syncWithTimers, false);

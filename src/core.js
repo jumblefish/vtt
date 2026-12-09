@@ -8,6 +8,7 @@ export const APP_ID = "osr-remote-vtt";
 export { SCHEMA_VERSION };
 export const STORAGE_KEY = "osr-vtt.autosave.v1";
 export const TURN_SECONDS = 600;
+export const MAX_EXHAUSTION = 9;
 export const ROUND_SECONDS = 10;
 
 export const SIDE_LABELS = { party: "Party", monster: "Monsters" };
@@ -445,11 +446,12 @@ function normalizePlayer(raw) {
 }
 
 function normalizeDungeonTurn(raw) {
-  if (!isObject(raw)) return { count: 0, wanderEvery: 2, restEvery: 6 };
+  if (!isObject(raw)) return { count: 0, wanderEvery: 2, restEvery: 6, exhaustion: 0 };
   return {
     count: int(raw.count, 0, 0, 1_000_000),
     wanderEvery: int(raw.wanderEvery, 2, 1, 100),
     restEvery: int(raw.restEvery, 6, 1, 100),
+    exhaustion: int(raw.exhaustion, 0, 0, MAX_EXHAUSTION),
   };
 }
 

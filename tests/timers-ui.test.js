@@ -60,13 +60,14 @@ function timerState(overrides = {}) {
 function setup(t, state) {
   installFakeDocument(t);
   const audio = { calls: 0, playExpiry() { this.calls += 1; return "played"; } };
-  const store = new Store(state, { backend: createMemoryBackend() });
+  const backend = createMemoryBackend();
+  const store = new Store(state, { backend });
   const ui = new TimersUI(store, audio);
   t.after(() => {
     clearInterval(ui.timer);
     store.clearAutosave();
   });
-  return { store, ui, audio };
+  return { store, ui, audio, backend };
 }
 
 test("construction renders the panel and starts its own ticker", (t) => {
@@ -161,4 +162,66 @@ test("timers added through the store are picked up by the summary", (t) => {
   });
   store.commit("timers");
   assert.match(String(ui.root.innerHTML), /2<\/strong>/);
+});
+
+/* --------------------------------------------------------------------------
+   Dungeon turn tracker
+   -------------------------------------------------------------------------- */
+
+test("the panel renders the dungeon turn counter", (t) => {
+  const { ui } = setup(t, timerState());
+  assert.match(String(ui.root.innerHTML), /data-turn-count[^>]*>0</);
+  assert.match(String(ui.root.innerHTML), /Advance 1 turn/);
+});
+
+test("advanceTurn adds a turn and deducts ten minutes", (t) => {
+  const { ui, store } = setup(t, timerState({ remainingSec: 3600 }));
+  const result = ui.advanceTurn();
+
+  assert.equal(store.state.dungeonTurn.count, 1);
+  assert.equal(store.state.timers.items[0].remainingSec, 3000);
+  assert.equal(result.reminder, "");
+});
+
+test("advanceTurn expires a short timer and chimes", (t) => {
+  const { ui, store, audio } = setup(t, timerState({ remainingSec: 300 }));
+  const result = ui.advanceTurn();
+
+  const item = store.state.timers.items[0];
+  assert.equal(result.expired.length, 1);
+  assert.equal(item.expired, true);
+  assert.equal(item.notified, true);
+  assert.equal(audio.calls, 1);
+});
+
+test("the second turn reports a wandering monster check", (t) => {
+  const { ui, store } = setup(t, timerState());
+  ui.advanceTurn();
+  const second = ui.advanceTurn();
+
+  assert.equal(store.state.dungeonTurn.count, 2);
+  assert.equal(second.reminders.wander, true);
+  assert.match(second.reminder, /Turn 2: wandering monster check due/);
+});
+
+test("exhaustion steps and clamps", (t) => {
+  const { ui, store } = setup(t, timerState());
+
+  assert.equal(ui.adjustExhaustion(1), 1);
+  assert.equal(ui.adjustExhaustion(1), 2);
+  assert.equal(ui.adjustExhaustion(100), 9);
+  assert.equal(ui.adjustExhaustion(-100), 0);
+  assert.equal(store.state.dungeonTurn.exhaustion, 0);
+});
+
+test("turn count and exhaustion are persisted", async (t) => {
+  const { ui, store, backend } = setup(t, timerState());
+
+  ui.advanceTurn();
+  ui.adjustExhaustion(2);
+  await store.saveNow();
+
+  const record = backend.lastRecord();
+  assert.equal(record.state.dungeonTurn.count, 1);
+  assert.equal(record.state.dungeonTurn.exhaustion, 2);
 });

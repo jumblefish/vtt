@@ -17,6 +17,7 @@ export function createV2Defaults() {
       count: 0,
       wanderEvery: 2,
       restEvery: 6,
+      exhaustion: 0,
     },
     world: {
       clock: { year: 1, month: 1, day: 1, hour: 8, minute: 0 },

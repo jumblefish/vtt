@@ -39,6 +39,7 @@ ES modules must be served over `http://` (not opened as a `file://` URL). For a 
 | **Combat tracker** (FEAT-08) | OSR-style side initiative (1d6 per side) or individual initiative (1d20 + modifier). Round/turn tracking, next/previous, reset, quick ±1/±5 damage/heal plus custom damage/heal, HP bars, defeated styling, and optional HP/defeated sync to linked map tokens. |
 | **Save & load** (FEAT-09) | Download the entire table as one versioned JSON snapshot: timers, map source/data, overlays, fog paths, notes, tokens with embedded portraits, combat, and audio settings. Loading validates the schema version, rejects corrupt files with a clear error, and hydrates the whole app. |
 | **Upload optimization** (FEAT-10) | Uploaded maps and overlays are scaled proportionally to a 4096 px longest edge and portraits to 512 px, then re-encoded to WebP at ~0.85 quality. Opaque images fall back to JPEG, transparent ones to WebP/PNG so alpha survives, and a toast reports before/after dimensions and sizes. Normal-sized uploads are left byte-for-byte untouched. |
+| **Dungeon turns** (FEAT-11) | A persistent Turn counter with **Advance 1 turn** (+10 minutes on every timer), a wandering-monster reminder every 2 turns, a mandatory-rest reminder every 6, and optional exhaustion tracking. Turn count and exhaustion save, export, and appear in the player window. |
 
 Everything is also autosaved to this browser's IndexedDB. Save a JSON file before clearing site data or moving to another browser.
 
@@ -60,9 +61,10 @@ Everything is also autosaved to this browser's IndexedDB. Save a JSON file befor
 2. Name the session in the header (for example, “Session 4 — The Boiling Lake”).
 3. Set up light sources and spells in the timer panel. Use **Pause all** during rules discussion and bulk shifts when the party rests or takes a long action.
 4. Switch to **Players** when it is time to show the map. Reveal explored ground with the fog tools from GM view.
-5. Hover tokens to read or copy handouts. Pin the card if you need to keep it on screen.
-6. Use the Combat tab to roll initiative, track rounds, and damage monsters. Link a combatant to a token to keep the map in sync.
-7. Click **Save** to download a `.json` snapshot. The next session can be restored with **Load**, or by dropping the file onto the window.
+5. Click **Advance 1 turn** in the Time & Light panel to move exploration forward 10 minutes: the counter, every timer, and the wandering-monster and rest reminders stay in step.
+6. Hover tokens to read or copy handouts. Pin the card if you need to keep it on screen.
+7. Use the Combat tab to roll initiative, track rounds, and damage monsters. Link a combatant to a token to keep the map in sync.
+8. Click **Save** to download a `.json` snapshot. The next session can be restored with **Load**, or by dropping the file onto the window.
 
 ### A note on player view
 
@@ -99,6 +101,7 @@ If the GM window closes, a player window keeps showing the last snapshot it rece
 │   ├── map.js              canvas map, pan/zoom, grid, fog, notes, tokens
 │   ├── timers.js           timers, presets, global pause, bulk adjust, chime
 │   ├── timers-logic.js     pure tick, shift, and restart transitions
+│   ├── turn-tracker.js     pure dungeon-turn procedure and reminders
 │   ├── tokens.js           token list and inspector
 │   ├── combat.js           initiative, HP, turn order, token sync
 │   ├── notes.js            pinned-note panel
@@ -202,6 +205,7 @@ network or a real browser profile, and storage tests install a Map-backed
 | `tests/storage.test.js` | Autosave records and serialised writes, restore and v1 -> v2 record migration, verified legacy migration, quota/transient failures, and a 50 MB+ session round-trip. |
 | `tests/image-optimizer.test.js` | Map/portrait scaling limits, aspect preservation, WebP/JPEG/PNG format choice, transparency scanning, and the keep-or-replace decision. |
 | `tests/sync.test.js` | Player projection and GM-only filtering, asset dedupe/hydration, message ordering, role isolation, and unsupported-browser degradation. |
+| `tests/turn-tracker.test.js` | Turn reminder intervals, exhaustion clamping, the one-turn advance, expiries, and persistence through export. |
 
 `tests/fixtures/` holds the frozen session corpus with a documented expected
 result for every file. Read `tests/fixtures/README.md` before changing one;
