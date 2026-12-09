@@ -2,6 +2,7 @@
 
 import { SIDE_LABELS, clamp, formatClock, rollDie, uid } from "./core.js";
 import { confirmDialog, escapeHtml, openFormDialog, toast } from "./ui.js";
+import { syncPlayerFromToken } from "./players.js";
 
 const MAX_LOG = 40;
 
@@ -505,6 +506,7 @@ export class CombatUI {
     token.maxHp = item.maxHp;
     token.hp = item.hp;
     token.defeated = item.maxHp !== null && (item.hp ?? 0) <= 0;
+    syncPlayerFromToken(this.state, token);
   }
 
   syncAllToTokens() {

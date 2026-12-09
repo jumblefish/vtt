@@ -41,6 +41,7 @@ ES modules must be served over `http://` (not opened as a `file://` URL). For a 
 | **Upload optimization** (FEAT-10) | Uploaded maps and overlays are scaled proportionally to a 4096 px longest edge and portraits to 512 px, then re-encoded to WebP at ~0.85 quality. Opaque images fall back to JPEG, transparent ones to WebP/PNG so alpha survives, and a toast reports before/after dimensions and sizes. Normal-sized uploads are left byte-for-byte untouched. |
 | **Dungeon turns** (FEAT-11) | A persistent Turn counter with **Advance 1 turn** (+10 minutes on every timer), a wandering-monster reminder every 2 turns, a mandatory-rest reminder every 6, and optional exhaustion tracking. Turn count and exhaustion save, export, and appear in the player window. |
 | **Ruler & AoE templates** (FEAT-12) | A Ruler tool (`R`) measures a drag in grid squares and feet with Distance, Sphere, Cone, and Line templates. Measurement is zoom-independent, never touches map state, clears with `Esc` or a tool switch, and is GM-only. |
+| **Party & encumbrance** (FEAT-13) | A Party tab tracks each character's HP bar, AC, conditions, and OSR slot encumbrance (used / max). Players link to P-badge tokens, and HP and conditions stay in sync across the party tab, the map token, and the combat tracker. |
 
 Everything is also autosaved to this browser's IndexedDB. Save a JSON file before clearing site data or moving to another browser.
 
@@ -104,6 +105,7 @@ If the GM window closes, a player window keeps showing the last snapshot it rece
 │   ├── timers-logic.js     pure tick, shift, and restart transitions
 │   ├── turn-tracker.js     pure dungeon-turn procedure and reminders
 │   ├── ruler.js            pure ruler and AoE template geometry
+│   ├── players.js          player records, encumbrance, and the Party panel
 │   ├── tokens.js           token list and inspector
 │   ├── combat.js           initiative, HP, turn order, token sync
 │   ├── notes.js            pinned-note panel
@@ -209,6 +211,7 @@ network or a real browser profile, and storage tests install a Map-backed
 | `tests/sync.test.js` | Player projection and GM-only filtering, asset dedupe/hydration, message ordering, role isolation, and unsupported-browser degradation. |
 | `tests/turn-tracker.test.js` | Turn reminder intervals, exhaustion clamping, the one-turn advance, expiries, and persistence through export. |
 | `tests/ruler.test.js` | Distance and square/foot conversion, zoom independence, sphere/cone/line geometry, and label formatting. |
+| `tests/players.test.js` | Slot encumbrance thresholds, player management, conditions, inventory, token/combat HP and condition sync, and export round-trips. |
 
 `tests/fixtures/` holds the frozen session corpus with a documented expected
 result for every file. Read `tests/fixtures/README.md` before changing one;

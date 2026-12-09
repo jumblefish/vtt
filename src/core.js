@@ -9,6 +9,7 @@ export { SCHEMA_VERSION };
 export const STORAGE_KEY = "osr-vtt.autosave.v1";
 export const TURN_SECONDS = 600;
 export const MAX_EXHAUSTION = 9;
+export const DEFAULT_MAX_SLOTS = 10;
 export const ROUND_SECONDS = 10;
 
 export const SIDE_LABELS = { party: "Party", monster: "Monsters" };
@@ -326,6 +327,7 @@ function normalizeToken(raw) {
     r: num(raw.r, 40, 4, 2000),
     hidden: bool(raw.hidden, false),
     description: str(raw.description, "", 12_000),
+    statusEffects: stringList(raw.statusEffects),
     image: dataUrl(raw.image),
     color: /^#[0-9a-f]{6}$/i.test(raw.color) ? raw.color : type === "monster" ? "#c8544b" : "#6fa8ff",
     maxHp,
@@ -355,6 +357,7 @@ function normalizeCombatant(raw) {
     maxHp,
     ac: str(raw.ac, "", 24).trim(),
     notes: str(raw.notes, "", 4000),
+    statusEffects: stringList(raw.statusEffects),
     tokenId: typeof raw.tokenId === "string" && /^[A-Za-z0-9_-]{1,96}$/.test(raw.tokenId) ? raw.tokenId : null,
     defeated: maxHp !== null && hp !== null && hp <= 0,
     createdAt: isoDate(raw.createdAt),
@@ -439,6 +442,7 @@ function normalizePlayer(raw) {
     tokenId: typeof raw.tokenId === "string" && /^[A-Za-z0-9_-]{1,96}$/.test(raw.tokenId) ? raw.tokenId : null,
     hp: { current: int(hp.current, max, 0, max), max },
     ac: str(raw.ac, "", 24).trim(),
+    maxSlots: int(raw.maxSlots, DEFAULT_MAX_SLOTS, 1, 99),
     statusEffects: stringList(raw.statusEffects),
     inventory: normalizeInventory(raw.inventory),
     spellSlots: normalizeSpellSlots(raw.spellSlots),

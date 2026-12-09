@@ -10,6 +10,7 @@ import { AudioEngine } from "./audio.js";
 import { CombatUI } from "./combat.js";
 import { MapView } from "./map.js";
 import { NotesUI } from "./notes.js";
+import { PlayersUI } from "./players.js";
 import { initSessionUI, parseSessionJson, saveSession } from "./session.js";
 import { TimersUI } from "./timers.js";
 import { TokensUI } from "./tokens.js";
@@ -31,6 +32,7 @@ async function boot() {
   const tokensUI = new TokensUI(store, mapView);
   const notesUI = new NotesUI(store, mapView);
   const combatUI = new CombatUI(store, mapView);
+  const playersUI = new PlayersUI(store);
   const sessionUI = initSessionUI(store, { readOnly: playerWindow });
 
   const sessionName = document.getElementById("session-name");
@@ -127,7 +129,7 @@ async function boot() {
   const tabPanels = [...document.querySelectorAll("[data-panel]")];
 
   function activateTab(name) {
-    if (!["combat", "tokens", "notes"].includes(name)) return;
+    if (!["combat", "party", "tokens", "notes"].includes(name)) return;
     if (viewMode === "player" && name === "notes") return;
     activeTab = name;
     for (const btn of tabButtons) {
@@ -362,6 +364,7 @@ async function boot() {
     timers: timersUI,
     tokens: tokensUI,
     combat: combatUI,
+    players: playersUI,
     notes: notesUI,
     audio,
     session: sessionUI,

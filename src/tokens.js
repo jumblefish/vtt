@@ -11,6 +11,7 @@ import {
   toast,
 } from "./ui.js";
 import { PORTRAIT_MAX_EDGE } from "./image-optimizer.js";
+import { syncPlayerFromToken } from "./players.js";
 
 export class TokensUI {
   constructor(store, mapView) {
@@ -485,6 +486,7 @@ export class TokensUI {
         item.defeated = token.maxHp !== null && (token.hp ?? 0) <= 0;
       }
     }
+    syncPlayerFromToken(this.state, token);
   }
 
   async handlePortraitUpload(file) {
@@ -557,9 +559,12 @@ export class TokensUI {
     for (const item of this.state.combat.items) {
       if (item.tokenId === id) item.tokenId = null;
     }
+    for (const player of this.state.players) {
+      if (player.tokenId === id) player.tokenId = null;
+    }
     if (this.selectedId === id) this.selectedId = null;
     this.mapView.selectToken(null, { emit: false });
-    this.store.commit(["tokens", "combat"]);
+    this.store.commit(["tokens", "combat", "players"]);
     this.renderInspector();
     toast("Token deleted.", "info", 2200);
   }

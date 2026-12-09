@@ -562,10 +562,55 @@ Known limitations
 Feet per square is fixed at 5 (design-document default); a per-map scale setting can come with a later story.
 Measurements are local GM overlays and are intentionally not synced to the player window.
 
-STEP 3 - PLAYER STATUS AND ENCUMBRANCE (STORY-5.1)
+STEP 3 - PLAYER STATUS AND OSR ENCUMBRANCE (STORY-5.1)
 
-Status: NOT_STARTED
-The v2 players container, HP/AC/status/inventory/spell-slot normalisation, and the session pipeline already exist from Milestone 2; this step adds player management, the Party tab, token and combat synchronisation, and tests.
+Status: COMPLETE - shipped and verified in a browser on 2026-12-09 (section 14)
+Primary Files: src/players.js, src/core.js, index.html, src/main.js, src/tokens.js, src/combat.js, styles.css, tests/players.test.js, README.md
+
+Objective: give each character a first-class record with HP, AC, conditions, spell slots, and OSR slot encumbrance, linked to its P-badge token and combat entry so the Party tab, map, and combat tracker never disagree.
+
+Design as implemented
+
+The v2 players container from Milestone 2 already had id, name, tokenId, hp, ac, statusEffects, inventory, and spellSlots. It gains maxSlots (1..99, default 10) and tokens and combatants gain statusEffects, so conditions can mirror without a schema bump; normalisation fills the defaults for older sessions.
+src/players.js is both the state API and the panel: usedSlots() and encumbrance() derive used/capacity, encumbered at >100%, overloaded at >150%; addPlayer/removePlayer/updatePlayer, addCondition/removeCondition, addInventoryItem/removeInventoryItem, setPlayerHp, and linkPlayerToken keep records valid.
+syncPlayerToLinks() pushes HP, defeated state, and conditions to the linked token and any combatant linked to that token, leaving combat notes alone and not forcing HP onto combatants that do not track it. syncPlayerFromToken() pulls token HP back into linked players, and the token inspector and combat tracker both call it after their own edits.
+The Party tab sits beside Combat and Tokens and is visible to players. A card shows the linked token, HP bar with -5/-1/+1/+5 controls, AC, condition chips with add/remove, spell-slot summary, and an inventory list with used/max slot bar, Encumbered/Overloaded states, add-item, and remove. Editing controls carry gm-only, so a launched player window sees the party read-only.
+Every Party mutation commits players, tokens, and combat together, which also feeds the autosave, the export snapshot, and the player-window projection.
+
+Tasks
+
+T5.1.1: Design the player data schema - done (v2 plus maxSlots and mirrored conditions).
+T5.1.2: Add the players array to core state - already present from Milestone 2.
+T5.1.3: Implement the schemaVersion 1 to 2 migration - already present from Milestone 2; extended with defaults.
+T5.1.4: Preserve existing session data during migration - covered by the migration tests.
+T5.1.5: Implement player management functions - done.
+T5.1.6: Create the Party / Status sidebar tab - done.
+T5.1.7: Implement HP bars and AC display - done.
+T5.1.8: Implement status condition management - done (add/remove chips, synced).
+T5.1.9: Implement OSR slot-based encumbrance - done (used/max, Encumbered, Overloaded).
+T5.1.10: Link player records to P-badge tokens - done (token select, card link, deletion unlinks).
+T5.1.11: Synchronise HP and conditions with combat entries - done (both directions for HP, conditions mirrored).
+T5.1.12: Add migration and synchronisation tests - done (14 player tests).
+
+Acceptance Criteria
+
+Player records support all specified fields - yes: id, name, tokenId, hp current/max, ac, statusEffects, inventory, spellSlots, plus maxSlots.
+SchemaVersion advances from 1 to 2 - done in Milestone 2; player fields are additive defaults.
+Old sessions migrate without data loss - yes; covered by the migration corpus.
+Sidebar displays player status and inventory capacity - yes; Party tab with HP/AC/conditions and used/max slots.
+HP and conditions remain synchronised with tokens and combat - yes; verified in a browser.
+Player records persist across reloads - yes; autosave and session export round-trip.
+
+Progress
+
+Done: STORY-5.1 in full. 193 tests, 193 pass (14 new player tests). Browser run 13/13: add a player linked to a token; HP 8/8 -> 7/8 on the card and token; damage also updates a linked combatant; Poisoned chip mirrors to token and combatant; 2 slots from a rope, 14/10 after an anvil, Encumbered state; reload keeps 6/8, 14/10, Poisoned, and both items; export/re-import keeps everything; the player window shows the party read-only; no console errors. Party screenshot reviewed.
+No new dependency.
+
+Known limitations
+
+Condition sync is player -> token/combatant; the token and combat UIs do not edit conditions yet.
+Spell slots are stored and summarised but not yet editable from the Party tab.
+Linking is manual (token select); no automatic name matching.
 
 STEP 4 - INTERACTIVE COMMAND BAR (STORY-5.2)
 
@@ -843,7 +888,7 @@ Objective: Introduce structured player records, OSR inventory management, and te
 STORY-5.1: Player Status & OSR Encumbrance Tracker
 
 Priority: P1
-Status: NOT_STARTED
+Status: COMPLETE
 Primary Files: src/core.js, src/session.js, src/players.js, src/tokens.js, src/combat.js
 
 Tasks
@@ -1019,10 +1064,10 @@ EPIC-01 Gameplay & Table UX	4	3/4	IN_PROGRESS
 EPIC-02 Storage & Performance	2	2/2	COMPLETE
 EPIC-03 Repository & Developer Polish	4	2/4	IN_PROGRESS
 EPIC-04 PDF Export & Import	2	0/2	NOT_STARTED
-EPIC-05 Players & Commands	2	0/2	NOT_STARTED
+EPIC-05 Players & Commands	2	1/2	IN_PROGRESS
 EPIC-06 Discord Integration	2	0/2	NOT_STARTED
 EPIC-07 World Clock & Weather	2	0/2	NOT_STARTED
-TOTAL	18	7/18	IN_PROGRESS
+TOTAL	18	8/18	IN_PROGRESS
 
 14. Agent Execution Log
 
@@ -1647,3 +1692,66 @@ added.
 Next Tasks:
 
 Milestone 6 step 3: player status and OSR encumbrance (STORY-5.1).
+
+--------------------------------------------------------------------------
+Implementation Log Entry 11
+--------------------------------------------------------------------------
+
+Date: 2026-12-09
+Epic: EPIC-05
+Story: STORY-5.1
+Task IDs: T5.1.1-T5.1.12
+Status: COMPLETE
+
+Files Modified:
+
+src/players.js (new)
+src/core.js
+index.html
+src/main.js
+src/tokens.js
+src/combat.js
+styles.css
+tests/players.test.js (new)
+README.md
+project-tasks-foundation.md
+
+Implementation Summary:
+
+Added structured player status and OSR slot encumbrance. Player records gain
+maxSlots with a default of 10, and tokens and combatants gain statusEffects so
+conditions can mirror; both are additive normalisation defaults, so no schema
+bump was needed. src/players.js provides usedSlots()/encumbrance() (Encumbered
+above 100%, Overloaded above 150%), record management, conditions, inventory,
+HP helpers, and two-way HP sync between players and linked tokens. Combat edits
+and token inspector edits both pull HP into the linked player.
+
+A Party tab now sits beside Combat and Tokens. Each card shows the linked token,
+an HP bar with -5/-1/+1/+5 controls, AC, add/remove condition chips, spell-slot
+summary, inventory with used/max slot bar and Encumbered/Overloaded states, add
+and remove item, and player add/edit/delete. All editing controls are gm-only,
+so a launched player window reads the party without being able to change it.
+Party mutations commit players, tokens, and combat together, so autosave,
+export, and the player projection all stay consistent.
+
+Tests Executed:
+
+node --test - 193 tests, 193 pass, 0 fail (14 new player tests).
+Playwright + Chromium smoke - 13/13: add a player linked to a player token;
+card shows AC 12 and 0/10 slots; damage 8/8 -> 7/8 on card and token; a linked
+combatant follows to 6; Poisoned mirrors to token and combatant; 2/10 slots from
+a rope and 14/10 Encumbered after an anvil; reload keeps 6/8, 14/10, Poisoned,
+and both items; export/re-import keeps player, token, and combatant conditions;
+the player window shows the party read-only; no console errors. Party
+screenshot reviewed.
+
+Issues / Blockers:
+
+None. Known limitations: conditions sync player -> token/combatant (those UIs do
+not edit conditions yet); spell slots are stored and summarised but not editable
+from the tab; token linking is manual. The browser harness was deleted and no
+dependency was added.
+
+Next Tasks:
+
+Milestone 6 step 4: interactive text-adventure command bar (STORY-5.2).

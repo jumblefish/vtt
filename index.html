@@ -217,11 +217,13 @@
       <aside class="sidebar sidebar-right" aria-label="Combat, tokens, and notes">
         <div class="tabs" role="tablist" aria-label="Panels">
           <button id="tab-btn-combat" class="tab-btn is-active" type="button" role="tab" aria-selected="true" aria-controls="combat-panel" data-tab="combat">Combat</button>
+          <button id="tab-btn-party" class="tab-btn" type="button" role="tab" aria-selected="false" aria-controls="party-panel" data-tab="party">Party</button>
           <button id="tab-btn-tokens" class="tab-btn" type="button" role="tab" aria-selected="false" aria-controls="tokens-panel" data-tab="tokens">Tokens</button>
           <button id="tab-btn-notes" class="tab-btn gm-only" type="button" role="tab" aria-selected="false" aria-controls="notes-panel" data-tab="notes">Notes</button>
         </div>
         <div class="tab-panels">
           <section id="combat-panel" class="tab-panel is-active" role="tabpanel" aria-labelledby="tab-btn-combat" data-panel="combat"></section>
+          <section id="party-panel" class="tab-panel" role="tabpanel" aria-labelledby="tab-btn-party" data-panel="party" hidden></section>
           <section id="tokens-panel" class="tab-panel" role="tabpanel" aria-labelledby="tab-btn-tokens" data-panel="tokens" hidden></section>
           <section id="notes-panel" class="tab-panel gm-only" role="tabpanel" aria-labelledby="tab-btn-notes" data-panel="notes" hidden></section>
         </div>
