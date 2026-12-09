@@ -407,9 +407,9 @@ export function openHelpDialog() {
       <p class="help-text">Work is autosaved to this browser. <strong>Save</strong> downloads a single JSON snapshot with timers, map, fog, notes, tokens, combat, and audio settings. <strong>Load</strong> validates the schema version before hydrating anything, so a damaged file will not break the table.</p>
       <div class="help-section-title">Keyboard</div>
       <ul class="help-list">
-        <li><span class="kbd-group"><kbd>V</kbd><kbd>P</kbd><kbd>F</kbd><kbd>N</kbd></span><span>Select, pan, fog, and pin-note tools</span></li>
+        <li><span class="kbd-group"><kbd>V</kbd><kbd>P</kbd><kbd>F</kbd><kbd>N</kbd><kbd>R</kbd></span><span>Select, pan, fog, pin-note, and ruler tools</span></li>
         <li><span class="kbd-group"><kbd>G</kbd></span><span>Toggle the grid overlay</span></li>
-        <li><span class="kbd-group"><kbd>Esc</kbd></span><span>Cancel a polygon, close the token card, or deselect</span></li>
+        <li><span class="kbd-group"><kbd>Esc</kbd></span><span>Clear a measurement, cancel a polygon, close the token card, or deselect</span></li>
         <li><span class="kbd-group"><kbd>Enter</kbd></span><span>Finish the current fog polygon</span></li>
         <li><span class="kbd-group"><kbd>Del</kbd></span><span>Delete the selected token (GM view)</span></li>
         <li><span class="kbd-group"><kbd>?</kbd></span><span>Open this help</span></li>

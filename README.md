@@ -40,6 +40,7 @@ ES modules must be served over `http://` (not opened as a `file://` URL). For a 
 | **Save & load** (FEAT-09) | Download the entire table as one versioned JSON snapshot: timers, map source/data, overlays, fog paths, notes, tokens with embedded portraits, combat, and audio settings. Loading validates the schema version, rejects corrupt files with a clear error, and hydrates the whole app. |
 | **Upload optimization** (FEAT-10) | Uploaded maps and overlays are scaled proportionally to a 4096 px longest edge and portraits to 512 px, then re-encoded to WebP at ~0.85 quality. Opaque images fall back to JPEG, transparent ones to WebP/PNG so alpha survives, and a toast reports before/after dimensions and sizes. Normal-sized uploads are left byte-for-byte untouched. |
 | **Dungeon turns** (FEAT-11) | A persistent Turn counter with **Advance 1 turn** (+10 minutes on every timer), a wandering-monster reminder every 2 turns, a mandatory-rest reminder every 6, and optional exhaustion tracking. Turn count and exhaustion save, export, and appear in the player window. |
+| **Ruler & AoE templates** (FEAT-12) | A Ruler tool (`R`) measures a drag in grid squares and feet with Distance, Sphere, Cone, and Line templates. Measurement is zoom-independent, never touches map state, clears with `Esc` or a tool switch, and is GM-only. |
 
 Everything is also autosaved to this browser's IndexedDB. Save a JSON file before clearing site data or moving to another browser.
 
@@ -49,7 +50,7 @@ Everything is also autosaved to this browser's IndexedDB. Save a JSON file befor
 - **Launch player window.** Opens a second window that follows the GM session live over `BroadcastChannel` (no server): state and map pan/zoom propagate in well under 100 ms, GM-only notes and hidden monsters never reach it, and it cannot edit or autosave the session. Reopen it at any time; `?view=player` also works as a bookmark.
 - **Focus mode.** Hide both side panels so the map can use the whole window.
 - **Two included maps.** The classic scan and the illustrated re-imagining shipped in `images/` can be swapped at any time. Tokens, notes, and fog are proportionally rescaled when the map dimensions change.
-- **Keyboard shortcuts.** `V` select, `P` pan, `F` fog, `N` pin note, `G` grid, `Esc` cancel/deselect, `Enter` finish fog polygon, `Delete` delete selected token, `?` help, `Ctrl/Cmd+S` save session.
+- **Keyboard shortcuts.** `V` select, `P` pan, `F` fog, `N` pin note, `R` ruler, `G` grid, `Esc` clear measurement/cancel/deselect, `Enter` finish fog polygon, `Delete` delete selected token, `?` help, `Ctrl/Cmd+S` save session.
 
 ![Player view with fog of war](screenshots/player-view.png)
 
@@ -102,6 +103,7 @@ If the GM window closes, a player window keeps showing the last snapshot it rece
 │   ├── timers.js           timers, presets, global pause, bulk adjust, chime
 │   ├── timers-logic.js     pure tick, shift, and restart transitions
 │   ├── turn-tracker.js     pure dungeon-turn procedure and reminders
+│   ├── ruler.js            pure ruler and AoE template geometry
 │   ├── tokens.js           token list and inspector
 │   ├── combat.js           initiative, HP, turn order, token sync
 │   ├── notes.js            pinned-note panel
@@ -206,6 +208,7 @@ network or a real browser profile, and storage tests install a Map-backed
 | `tests/image-optimizer.test.js` | Map/portrait scaling limits, aspect preservation, WebP/JPEG/PNG format choice, transparency scanning, and the keep-or-replace decision. |
 | `tests/sync.test.js` | Player projection and GM-only filtering, asset dedupe/hydration, message ordering, role isolation, and unsupported-browser degradation. |
 | `tests/turn-tracker.test.js` | Turn reminder intervals, exhaustion clamping, the one-turn advance, expiries, and persistence through export. |
+| `tests/ruler.test.js` | Distance and square/foot conversion, zoom independence, sphere/cone/line geometry, and label formatting. |
 
 `tests/fixtures/` holds the frozen session corpus with a documented expected
 result for every file. Read `tests/fixtures/README.md` before changing one;

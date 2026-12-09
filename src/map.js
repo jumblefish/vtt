@@ -1,6 +1,7 @@
 /* Interactive map: base/overlay images, grid, fog of war, notes, tokens, tooltips. */
 
 import { BUILTIN_MAPS, clamp, uid } from "./core.js";
+import { MODE_LABELS, RULER_MODES, measure, rulerGeometry, rulerSummary } from "./ruler.js";
 import {
   confirmDialog,
   copyImage,
@@ -114,6 +115,9 @@ export class MapView {
     this.fogShape = "brush";
     this.fogMode = "reveal";
     this.fogRadius = 80;
+    this.rulerMode = "distance";
+    this.ruler = null;
+    this.rulerDrag = null;
 
     this.selectedTokenId = null;
     this.drag = null;
@@ -249,6 +253,14 @@ export class MapView {
     on("tool-pan", "click", () => this.setTool("pan"));
     on("tool-fog", "click", () => this.setTool(this.tool === "fog" ? "select" : "fog"));
     on("tool-note", "click", () => this.setTool(this.tool === "note" ? "select" : "note"));
+    on("tool-ruler", "click", () => this.setTool(this.tool === "ruler" ? "select" : "ruler"));
+    on("ruler-mode", "change", (event) => {
+      this.rulerMode = RULER_MODES.includes(event.target.value) ? event.target.value : "distance";
+      this.ruler = null;
+      this.setTool("ruler");
+      this.updateToolHint();
+      this.requestRender();
+    });
 
     on("fog-shape", "change", (event) => {
       this.fogShape = event.target.value;
@@ -437,6 +449,7 @@ export class MapView {
     setValue("overlay-opacity", Math.round(mapState.overlay.opacity * 100));
     setChecked("layer-fog", mapState.fog.enabled);
     setValue("fog-size", this.fogRadius);
+    setValue("ruler-mode", this.rulerMode);
     if (this.fogSizeLabel) this.fogSizeLabel.textContent = String(Math.round(this.fogRadius));
     const overlayName = document.getElementById("overlay-name");
     if (overlayName) overlayName.textContent = mapState.overlay.dataUrl ? (mapState.overlay.name || "Overlay image") : "No overlay loaded";
@@ -476,13 +489,17 @@ export class MapView {
 
   updateToolHint() {
     if (!this.toolHintEl) return;
-    if (this.viewMode !== "gm" || (this.tool !== "fog" && this.tool !== "note")) {
+    if (this.viewMode !== "gm" || (this.tool !== "fog" && this.tool !== "note" && this.tool !== "ruler")) {
       this.toolHintEl.hidden = true;
       this.toolHintEl.innerHTML = "";
       return;
     }
     let html = "";
-    if (this.tool === "note") {
+    if (this.tool === "ruler") {
+      const summary = this.getRuler()?.summary;
+      const shape = MODE_LABELS[this.rulerMode] || "Distance";
+      html = `<span>Drag to measure · ${shape}${summary ? ` · ${summary}` : ""}</span><kbd>Esc</kbd>`;
+    } else if (this.tool === "note") {
       html = '<span>Click the map to pin a GM note</span><kbd>Esc</kbd>';
     } else if (this.fogShape === "brush") {
       html = `<span>Drag to ${this.fogMode} · brush ${Math.round(this.fogRadius)}px</span><kbd>Esc</kbd>`;
@@ -846,6 +863,8 @@ export class MapView {
     this.polyCursor = null;
     this.drag = null;
     this.hoverTokenId = null;
+    this.ruler = null;
+    this.rulerDrag = null;
     this.setTool("select");
   }
 
@@ -1025,6 +1044,18 @@ export class MapView {
       return;
     }
 
+    if (this.tool === "ruler") {
+      event.preventDefault();
+      this.ruler = null;
+      this.rulerDrag = { start: { x: image.x, y: image.y }, current: { x: image.x, y: image.y } };
+      this.drag = { type: "ruler", pointerId: event.pointerId };
+      this.closeTooltip();
+      this.canvas.setPointerCapture?.(event.pointerId);
+      this.updateToolHint();
+      this.requestRender();
+      return;
+    }
+
     if (this.tool === "fog") {
       event.preventDefault();
       if (this.fogShape === "poly") {
@@ -1144,6 +1175,15 @@ export class MapView {
         return;
       }
 
+      if (this.drag.type === "ruler") {
+        if (this.rulerDrag) {
+          this.rulerDrag.current = { x: image.x, y: image.y };
+          this.updateToolHint();
+          this.requestRender();
+        }
+        return;
+      }
+
       if (this.drag.type === "token") {
         const token = this.state.tokens.find((t) => t.id === this.drag.tokenId);
         if (!token) return;
@@ -1183,6 +1223,13 @@ export class MapView {
     }
 
     // Hover / cursor feedback.
+    if (this.viewMode === "gm" && this.tool === "ruler") {
+      this.hoverTokenId = null;
+      this.scheduleTooltipHide(80);
+      this.updateCanvasCursor();
+      this.requestRender();
+      return;
+    }
     if (this.viewMode === "gm" && this.tool === "fog") {
       this.hoverTokenId = null;
       this.requestRender();
@@ -1224,6 +1271,20 @@ export class MapView {
       return;
     }
 
+    if (drag.type === "ruler") {
+      if (this.rulerDrag) {
+        this.ruler = {
+          mode: this.rulerMode,
+          start: { ...this.rulerDrag.start },
+          end: { ...this.rulerDrag.current },
+        };
+        this.rulerDrag = null;
+      }
+      this.updateToolHint();
+      this.requestRender();
+      return;
+    }
+
     if (drag.type === "token" || drag.type === "resize") {
       if (drag.moved) {
         this.store.commit("tokens");
@@ -1251,10 +1312,151 @@ export class MapView {
 
   updateCanvasCursor() {
     const canvas = this.canvas;
-    canvas.classList.toggle("is-crosshair", this.viewMode === "gm" && (this.tool === "fog" || this.tool === "note"));
+    canvas.classList.toggle("is-crosshair", this.viewMode === "gm" && (this.tool === "fog" || this.tool === "note" || this.tool === "ruler"));
     canvas.classList.toggle("is-panning", this.drag?.type === "pan");
     canvas.classList.toggle("is-moving-token", Boolean(this.hoverTokenId) && this.tool === "select" && !this.drag);
     canvas.classList.toggle("is-pannable", this.tool === "pan" || this.viewMode === "player");
+  }
+
+  drawRuler(ctx) {
+    if (this.viewMode !== "gm") return;
+    const active = this.rulerDrag
+      ? { mode: this.rulerMode, start: this.rulerDrag.start, end: this.rulerDrag.current }
+      : this.ruler;
+    if (!active || !this.img) return;
+
+    const gridSize = clamp(this.mapState.grid.size, 4, 500);
+    const measurement = measure(active.start, active.end, { gridSize });
+    const geometry = rulerGeometry(active.mode, active.start, active.end, { gridSize });
+    const toScreen = (point) => this.imageToScreen(point.x, point.y);
+    const accent = "#e0b15c";
+
+    ctx.save();
+    ctx.lineWidth = 2;
+    ctx.strokeStyle = accent;
+    ctx.fillStyle = "rgba(224,177,92,0.16)";
+    ctx.lineJoin = "round";
+
+    if (geometry.kind === "circle") {
+      const center = toScreen(geometry.center);
+      const radius = geometry.radius * this.scale;
+      ctx.beginPath();
+      ctx.arc(center.x, center.y, radius, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+      this.drawRulerLabel(ctx, rulerSummary(active.mode, measurement), center.x, center.y - radius - 16);
+    } else if (geometry.kind === "cone") {
+      const apex = toScreen(geometry.apex);
+      const radius = geometry.radius * this.scale;
+      ctx.beginPath();
+      ctx.moveTo(apex.x, apex.y);
+      ctx.arc(apex.x, apex.y, radius, geometry.direction - geometry.halfAngle, geometry.direction + geometry.halfAngle);
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+      this.drawRulerLabel(
+        ctx,
+        rulerSummary(active.mode, measurement),
+        apex.x + Math.cos(geometry.direction) * radius * 0.6,
+        apex.y + Math.sin(geometry.direction) * radius * 0.6,
+      );
+    } else if (geometry.kind === "rect") {
+      const corners = geometry.corners.map(toScreen);
+      ctx.beginPath();
+      ctx.moveTo(corners[0].x, corners[0].y);
+      for (let index = 1; index < corners.length; index += 1) ctx.lineTo(corners[index].x, corners[index].y);
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+      const start = toScreen(active.start);
+      const end = toScreen(active.end);
+      const dx = end.x - start.x;
+      const dy = end.y - start.y;
+      const length = Math.hypot(dx, dy) || 1;
+      const offset = (geometry.width * this.scale) / 2 + 16;
+      this.drawRulerLabel(
+        ctx,
+        rulerSummary(active.mode, measurement),
+        (start.x + end.x) / 2 + (-dy / length) * offset,
+        (start.y + end.y) / 2 + (dx / length) * offset,
+      );
+    } else {
+      const points = geometry.points.map(toScreen);
+      const dx = points[1].x - points[0].x;
+      const dy = points[1].y - points[0].y;
+      const length = Math.hypot(dx, dy) || 1;
+      const nx = -dy / length;
+      const ny = dx / length;
+      ctx.beginPath();
+      ctx.moveTo(points[0].x, points[0].y);
+      ctx.lineTo(points[1].x, points[1].y);
+      ctx.stroke();
+      for (const point of points) {
+        ctx.beginPath();
+        ctx.moveTo(point.x + nx * 6, point.y + ny * 6);
+        ctx.lineTo(point.x - nx * 6, point.y - ny * 6);
+        ctx.stroke();
+      }
+      this.drawRulerLabel(
+        ctx,
+        rulerSummary(active.mode, measurement),
+        (points[0].x + points[1].x) / 2 + nx * 18,
+        (points[0].y + points[1].y) / 2 + ny * 18,
+      );
+    }
+
+    const origin = toScreen(active.start);
+    ctx.fillStyle = accent;
+    ctx.beginPath();
+    ctx.arc(origin.x, origin.y, 3, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.restore();
+  }
+
+  drawRulerLabel(ctx, text, x, y) {
+    ctx.save();
+    ctx.font = '600 12px "Inter", system-ui, -apple-system, sans-serif';
+    const width = ctx.measureText(text).width + 14;
+    const height = 22;
+    ctx.fillStyle = "rgba(9, 12, 17, 0.9)";
+    ctx.strokeStyle = "rgba(224, 177, 92, 0.55)";
+    ctx.lineWidth = 1;
+    ctx.beginPath();
+    roundRect(ctx, x - width / 2, y - height / 2, width, height, 6);
+    ctx.fill();
+    ctx.stroke();
+    ctx.fillStyle = "#f0d9a8";
+    ctx.textAlign = "center";
+    ctx.textBaseline = "middle";
+    ctx.fillText(text, x, y);
+    ctx.restore();
+  }
+
+  getRuler() {
+    const active = this.rulerDrag
+      ? { mode: this.rulerMode, start: this.rulerDrag.start, end: this.rulerDrag.current }
+      : this.ruler;
+    if (!active) return null;
+    const gridSize = clamp(this.mapState.grid.size, 4, 500);
+    const measurement = measure(active.start, active.end, { gridSize });
+    return {
+      mode: active.mode,
+      start: { ...active.start },
+      end: { ...active.end },
+      gridSize,
+      measurement,
+      summary: rulerSummary(active.mode, measurement),
+    };
+  }
+
+  clearRuler() {
+    const had = Boolean(this.ruler || this.rulerDrag || this.drag?.type === "ruler");
+    this.ruler = null;
+    this.rulerDrag = null;
+    if (this.drag?.type === "ruler") this.drag = null;
+    this.updateToolHint();
+    this.requestRender();
+    return had;
   }
 
   zoomBy(factor) {
@@ -1313,8 +1515,13 @@ export class MapView {
       this.polyPoints = null;
       this.polyCursor = null;
     }
+    if (tool !== "ruler") {
+      this.ruler = null;
+      this.rulerDrag = null;
+      if (this.drag?.type === "ruler") this.drag = null;
+    }
     this.tool = tool;
-    for (const [id, value] of [["tool-select", "select"], ["tool-pan", "pan"], ["tool-fog", "fog"], ["tool-note", "note"]]) {
+    for (const [id, value] of [["tool-select", "select"], ["tool-pan", "pan"], ["tool-fog", "fog"], ["tool-note", "note"], ["tool-ruler", "ruler"]]) {
       document.getElementById(id)?.classList.toggle("is-active", tool === value);
     }
     this.updateToolHint();
@@ -1475,6 +1682,7 @@ export class MapView {
       this.drawNotes(ctx, true);
       this.drawSelection(ctx);
       this.drawToolPreview(ctx);
+      this.drawRuler(ctx);
     }
 
     this.positionTooltip();

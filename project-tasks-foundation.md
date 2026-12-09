@@ -514,10 +514,53 @@ Progress
 Done: STORY-1.2 in full. 167 tests, 167 pass (20 new: turn-tracker and timer-panel behaviour). Browser run 16/16: counter starts at 0; a 1-hour torch becomes 0:00 and expires on turn 6; reminders at turns 2 and 6; exhaustion 2 persists across a reload and a session re-import; the player window mirrors the count (turn 8) while hiding the controls and never showing GM reminders.
 No new dependency.
 
-STEP 2 - RULER AND AOE TEMPLATES (STORY-1.3)
+STEP 2 - TACTICAL RULER AND AOE TEMPLATES (STORY-1.3)
 
-Status: NOT_STARTED
-Tasks T1.3.1-T1.3.10 and the acceptance criteria in the master story below. Map canvas overlays only; no state persistence.
+Status: COMPLETE - shipped and verified in a browser on 2026-12-09 (section 14)
+Primary Files: src/ruler.js, src/map.js, src/main.js, index.html, src/ui.js, tests/ruler.test.js, README.md
+
+Objective: give the GM a drag ruler that reports distances in grid squares and feet, plus sphere, cone, and line templates, without ever touching map state.
+
+Design as implemented
+
+src/ruler.js is pure: measure() converts image-space pixels to squares and feet, rulerGeometry() returns polyline/circle/cone/rectangle geometry, and rulerSummary() labels it. It uses 5 feet per square, matching the "30 ft / 6 squares" example in the design document.
+The Ruler tool converts every pointer position through screenToImage() before measuring, so distances are identical at any zoom; the browser run checks 100% and 200%.
+Modes are Distance, Sphere, Cone (53.13 degrees, as wide as it is long), and Line (one square wide). The mode selector lives in a GM-only toolbar group next to Fog.
+The overlay is drawn in screen space after tokens and notes and shows the shape, an origin dot, end ticks for distance, and a label such as "radius 2 sq · 10 ft" or "length 2 sq · 10 ft · 5 ft wide".
+R selects or toggles the tool, Escape clears the measurement, setTool() clears it when switching away, and a frozen measurement survives until cleared. Nothing is committed to the store, so fog, tokens, notes, combat, and autosave are untouched.
+The tool and mode selector are GM-only; a launched player window hides them and the R shortcut is inert there.
+
+Tasks
+
+T1.3.1: Inspect canvas coordinate transformations and grid scaling - done.
+T1.3.2: Add the Ruler toolbar tool - done.
+T1.3.3: Implement the R shortcut - done.
+T1.3.4: Implement pointer-based drag measurement - done.
+T1.3.5: Convert canvas distance into grid squares and feet - done (5 ft per grid square).
+T1.3.6: Add Sphere/Circle measurement mode - done.
+T1.3.7: Add Cone measurement mode - done.
+T1.3.8: Add Line measurement mode - done.
+T1.3.9: Add Escape-to-clear behaviour - done (also clears on tool switch).
+T1.3.10: Ensure measurement overlays do not mutate map state - done and browser-verified.
+
+Acceptance Criteria
+
+Ruler measures distances accurately at different zoom levels - yes; identical results at 100% and 200%.
+Measurement displays feet and grid squares - yes; e.g. "3 sq · 15 ft".
+Circle, cone, and line templates are supported - yes (Distance, Sphere, Cone, Line).
+Escape clears temporary overlays - yes.
+Switching tools clears temporary measurements - yes.
+Fog and tokens remain unaffected - yes; the session state is byte-identical before and after measuring.
+
+Progress
+
+Done: STORY-1.3 in full. 179 tests, 179 pass (12 new ruler tests). Browser run 18/18: 120 px drag = 3 sq / 15 ft at 100%; identical feet at 200%; sphere, cone, and line labels correct; overlay screenshot reviewed; Escape and tool switching clear; R toggles; state unchanged by measuring; player window hides the tool and ignores R; no console errors.
+No new dependency.
+
+Known limitations
+
+Feet per square is fixed at 5 (design-document default); a per-map scale setting can come with a later story.
+Measurements are local GM overlays and are intentionally not synced to the player window.
 
 STEP 3 - PLAYER STATUS AND ENCUMBRANCE (STORY-5.1)
 
@@ -666,7 +709,7 @@ Dependencies: Existing timer system.
 STORY-1.3: Tactical Ruler & AoE Templates
 
 Priority: P1
-Status: NOT_STARTED
+Status: COMPLETE
 Primary Files: src/map.js, index.html
 
 Tasks
@@ -972,14 +1015,14 @@ Final implementation summary has been recorded.
 Update this dashboard as work progresses.
 
 Epic	Stories	Completed	Status
-EPIC-01 Gameplay & Table UX	4	2/4	IN_PROGRESS
+EPIC-01 Gameplay & Table UX	4	3/4	IN_PROGRESS
 EPIC-02 Storage & Performance	2	2/2	COMPLETE
 EPIC-03 Repository & Developer Polish	4	2/4	IN_PROGRESS
 EPIC-04 PDF Export & Import	2	0/2	NOT_STARTED
 EPIC-05 Players & Commands	2	0/2	NOT_STARTED
 EPIC-06 Discord Integration	2	0/2	NOT_STARTED
 EPIC-07 World Clock & Weather	2	0/2	NOT_STARTED
-TOTAL	18	6/18	IN_PROGRESS
+TOTAL	18	7/18	IN_PROGRESS
 
 14. Agent Execution Log
 
@@ -1546,3 +1589,61 @@ and no dependency was added.
 Next Tasks:
 
 Milestone 6 step 2: tactical ruler and AoE templates (STORY-1.3).
+
+--------------------------------------------------------------------------
+Implementation Log Entry 10
+--------------------------------------------------------------------------
+
+Date: 2026-12-09
+Epic: EPIC-01
+Story: STORY-1.3
+Task IDs: T1.3.1-T1.3.10
+Status: COMPLETE
+
+Files Modified:
+
+src/ruler.js (new)
+src/map.js
+src/main.js
+src/ui.js
+index.html
+tests/ruler.test.js (new)
+README.md
+project-tasks-foundation.md
+
+Implementation Summary:
+
+Added the tactical ruler and AoE templates. src/ruler.js holds the pure
+geometry: measure() converts image-space pixels to grid squares and feet at
+5 ft per square, rulerGeometry() returns polyline, circle, cone (53.13 degrees),
+and one-square-wide rectangle geometry, and rulerSummary() formats labels.
+MapView converts every pointer position with screenToImage() so measurements
+are zoom independent, draws the overlay and label in screen space after tokens
+and notes, and keeps a frozen measurement until cleared.
+
+The Ruler toolbar group (tool button plus Distance/Sphere/Cone/Line selector) is
+GM-only. R selects or toggles the tool, Escape clears the measurement, and
+switching tools clears it through setTool(). Measuring never calls
+store.commit(), so fog, tokens, notes, combat, and autosave are untouched. The
+player window hides the tool and ignores R.
+
+Tests Executed:
+
+node --test - 179 tests, 179 pass, 0 fail (12 new ruler tests).
+Playwright + Chromium smoke - 18/18: 120 px drag = "3 sq · 15 ft" at 100%;
+identical feet at 200% with a 240 px drag; sphere, cone, and line labels
+correct; overlay screenshot reviewed (circle, origin dot, radius label, hint
+bar); Escape and tool switching clear; R toggles; session JSON byte-identical
+before and after measuring; fog and tokens untouched; player window hides the
+controls and R is inert; no console errors.
+
+Issues / Blockers:
+
+None. Known limitations: feet per square is fixed at 5 (design-document
+default), and measurements are local GM overlays that are intentionally not
+synced to the player window. The browser harness was deleted; no dependency was
+added.
+
+Next Tasks:
+
+Milestone 6 step 3: player status and OSR encumbrance (STORY-5.1).

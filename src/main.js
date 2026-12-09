@@ -302,6 +302,7 @@ async function boot() {
       return;
     }
     if (event.key === "Escape") {
+      mapView.clearRuler();
       setAudioPopover(false);
       return;
     }
@@ -315,6 +316,8 @@ async function boot() {
       mapView.setTool("fog");
     } else if (event.key.toLowerCase() === "n") {
       mapView.setTool("note");
+    } else if (event.key.toLowerCase() === "r") {
+      mapView.setTool(mapView.tool === "ruler" ? "select" : "ruler");
     } else if (event.key.toLowerCase() === "g") {
       store.state.map.grid.enabled = !store.state.map.grid.enabled;
       store.commit("map");
