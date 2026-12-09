@@ -1384,3 +1384,14 @@ body.player-view .side-init-readonly {
   body.focus-mode .app-main { grid-template-columns: minmax(0, 1fr); }
   body.focus-mode .sidebar { display: none !important; }
 }
+
+/* A launched player window follows the GM session and cannot edit it. */
+body.synced-player .view-toggle,
+body.synced-player #btn-launch-player,
+body.synced-player .header-session {
+  display: none !important;
+}
+
+body.synced-player .session-name {
+  pointer-events: none;
+}

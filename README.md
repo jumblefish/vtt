@@ -45,6 +45,7 @@ Everything is also autosaved to this browser's IndexedDB. Save a JSON file befor
 ### Extras
 
 - **GM / Player view.** Player view hides GM notes, hidden monsters, secret pins, and all editing controls, and shows opaque fog. The layout is meant for a shared screen or projector.
+- **Launch player window.** Opens a second window that follows the GM session live over `BroadcastChannel` (no server): state and map pan/zoom propagate in well under 100 ms, GM-only notes and hidden monsters never reach it, and it cannot edit or autosave the session. Reopen it at any time; `?view=player` also works as a bookmark.
 - **Focus mode.** Hide both side panels so the map can use the whole window.
 - **Two included maps.** The classic scan and the illustrated re-imagining shipped in `images/` can be swapped at any time. Tokens, notes, and fog are proportionally rescaled when the map dimensions change.
 - **Keyboard shortcuts.** `V` select, `P` pan, `F` fog, `N` pin note, `G` grid, `Esc` cancel/deselect, `Enter` finish fog polygon, `Delete` delete selected token, `?` help, `Ctrl/Cmd+S` save session.
@@ -65,7 +66,9 @@ Everything is also autosaved to this browser's IndexedDB. Save a JSON file befor
 
 ### A note on player view
 
-Player view is a presentation mode on the same screen. It hides GM-only UI, but anyone who opens the app on the GM's machine can switch back to GM view. For remote play, share only the browser tab/window in player view rather than screen-sharing the whole desktop.
+The **GM / Players** toggle is a presentation mode in the same window; it hides GM-only UI but anyone at the GM's machine can switch back. **Launch player window** is the safer option: it opens a separate read-only window that follows the GM over `BroadcastChannel`, filters GM-only state before it leaves the GM window, mirrors pan and zoom, and never writes to the autosave. For remote play, share that window rather than screen-sharing the whole desktop.
+
+If the GM window closes, a player window keeps showing the last snapshot it received; reopening the player window reconnects automatically when the GM is back.
 
 ## Project layout
 
@@ -92,6 +95,7 @@ Player view is a presentation mode on the same screen. It hides GM-only UI, but 
 │   ├── migrations.js       schema-version authority and ordered migrations
 │   ├── storage.js          native IndexedDB autosave backend
 │   ├── image-optimizer.js  pure upload scaling, format, and alpha decisions
+│   ├── sync.js             BroadcastChannel player projection and asset cache
 │   ├── map.js              canvas map, pan/zoom, grid, fog, notes, tokens
 │   ├── timers.js           timers, presets, global pause, bulk adjust, chime
 │   ├── timers-logic.js     pure tick, shift, and restart transitions
@@ -197,6 +201,7 @@ network or a real browser profile, and storage tests install a Map-backed
 | `tests/migration.test.js` | Frozen v1 fixtures through the v1 -> v2 migration, sequential-chain and rejection tests, and no-downgrade guarantees. |
 | `tests/storage.test.js` | Autosave records and serialised writes, restore and v1 -> v2 record migration, verified legacy migration, quota/transient failures, and a 50 MB+ session round-trip. |
 | `tests/image-optimizer.test.js` | Map/portrait scaling limits, aspect preservation, WebP/JPEG/PNG format choice, transparency scanning, and the keep-or-replace decision. |
+| `tests/sync.test.js` | Player projection and GM-only filtering, asset dedupe/hydration, message ordering, role isolation, and unsupported-browser degradation. |
 
 `tests/fixtures/` holds the frozen session corpus with a documented expected
 result for every file. Read `tests/fixtures/README.md` before changing one;

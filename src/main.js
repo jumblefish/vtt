@@ -14,12 +14,16 @@ import { initSessionUI, parseSessionJson, saveSession } from "./session.js";
 import { TimersUI } from "./timers.js";
 import { TokensUI } from "./tokens.js";
 import { openHelpDialog, toast } from "./ui.js";
+import { createSyncManager } from "./sync.js";
 
 const VERSION = "0.1.0";
 
 async function boot() {
-  const restored = await Store.restore();
+  const playerWindow = new URLSearchParams(window.location.search).get("view") === "player";
+  // A player window must never read or write the autosave: the GM owns it.
+  const restored = playerWindow ? null : await Store.restore();
   const store = new Store(restored?.state ?? createDefaultState());
+  if (playerWindow) store.autosaveDisabled = true;
   const audio = new AudioEngine(store.state.audio);
 
   const mapView = new MapView(store);
@@ -27,7 +31,7 @@ async function boot() {
   const tokensUI = new TokensUI(store, mapView);
   const notesUI = new NotesUI(store, mapView);
   const combatUI = new CombatUI(store, mapView);
-  const sessionUI = initSessionUI(store);
+  const sessionUI = initSessionUI(store, { readOnly: playerWindow });
 
   const sessionName = document.getElementById("session-name");
   const viewGmBtn = document.getElementById("view-gm");
@@ -95,7 +99,10 @@ async function boot() {
     }
   }
 
-  viewGmBtn?.addEventListener("click", () => setViewMode("gm", { announce: viewMode === "player" }));
+  viewGmBtn?.addEventListener("click", () => {
+    if (playerWindow) return;
+    setViewMode("gm", { announce: viewMode === "player" });
+  });
   viewPlayerBtn?.addEventListener("click", () => setViewMode("player", { announce: viewMode === "gm" }));
 
   const focusBtn = document.getElementById("btn-focus");
@@ -185,8 +192,54 @@ async function boot() {
   store.on("replaced", () => {
     syncAudioUI();
     setSessionName(store.state.meta.name, { save: false });
-    setViewMode("gm");
+    if (!playerWindow) setViewMode("gm");
     activateTab("combat");
+  });
+
+  /* ------------------------------------------------------------------------
+     Dual-window synchronization
+     ------------------------------------------------------------------------ */
+  const sync = createSyncManager({
+    role: playerWindow ? "player" : "gm",
+    getSnapshot: () => ({ state: store.state, viewport: mapView.getViewport() }),
+  });
+
+  const setMapBadgeText = (text) => {
+    if (mapBadge) mapBadge.textContent = text;
+  };
+
+  if (playerWindow) {
+    document.body.classList.add("synced-player");
+    setViewMode("player");
+    sync.onState((state, viewport) => {
+      store.replaceState(state);
+      if (viewport) mapView.applyViewport(viewport);
+      setMapBadgeText("Player view · synced with GM");
+    });
+    sync.onStatus((status) => {
+      if (status === "waiting") setMapBadgeText("Player view · waiting for Game Master");
+      else if (status === "unsupported") setMapBadgeText("Player view · live sync unavailable in this browser");
+    });
+    setMapBadgeText("Player view · waiting for Game Master");
+  } else {
+    const publish = () => sync.publish(store.state, mapView.getViewport());
+    for (const event of ["replaced", "timers", "map", "tokens", "combat", "notes", "audio"]) {
+      store.on(event, publish);
+    }
+    store.on("viewport", (viewport) => sync.publish(store.state, viewport));
+    sync.onStatus((status) => {
+      if (status === "connected") toast("Player window connected.", "info", 2200);
+    });
+  }
+  sync.start();
+  window.addEventListener("pagehide", () => sync.stop());
+
+  const launchPlayerBtn = document.getElementById("btn-launch-player");
+  launchPlayerBtn?.addEventListener("click", () => {
+    const url = new URL(window.location.href);
+    url.searchParams.set("view", "player");
+    const win = window.open(url.toString(), "osr-vtt-player", "popup=yes,width=1280,height=900");
+    if (!win) toast("Allow pop-ups to open the player window.", "warning", 4000);
   });
 
   audioEnabled?.addEventListener("change", () => {
@@ -309,6 +362,8 @@ async function boot() {
     notes: notesUI,
     audio,
     session: sessionUI,
+    sync,
+    playerWindow,
     persistence: {
       source: restored?.source ?? "none",
       migratedFromLegacy: restored?.migrated ?? false,

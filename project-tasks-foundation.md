@@ -400,6 +400,71 @@ No new dependency: the browser harness, including its small PNG generator, was t
 
 Dependencies: Milestone 1 harness (tests), Milestone 3 storage (persistence checks).
 
+MILESTONE 5 - DUAL-WINDOW SYNCHRONIZATION VIA BROADCASTCHANNEL
+
+Priority: P1
+Status: COMPLETE - synced player window shipped and verified with two real windows on 2026-12-09 (section 14)
+Primary Files: src/sync.js, src/main.js, src/map.js, src/session.js, index.html, styles.css, tests/sync.test.js, README.md, project-tasks-foundation.md
+
+Objective: let the GM open a separate player window that follows the table live over BroadcastChannel, while GM-only state never leaves the GM window and the player window cannot mutate or autosave the session.
+
+Scope boundaries
+
+Transport, projection, and permissions only; gameplay behaviour is unchanged.
+The existing GM / Players toggle remains a same-window presentation mode. The new window is the synced follower and is opened from the header.
+No backend, no server relay, no polling fallback. A browser without BroadcastChannel degrades to a clear message and the same-window toggle still works.
+Player timers continue locally from the last snapshot; the sync channel is event-driven rather than a per-frame stream.
+
+Verified starting conditions
+
+Player view was a body-class presentation mode in the same window: no second window, no channel, no viewport API.
+MapView kept scale and offsets internally with no get/apply methods and no change notifications.
+State events already existed through Store, so synchronization could subscribe instead of polling.
+
+Design as implemented
+
+Channel osr-vtt.sync, protocol 1. The GM publishes projections; a player sends hello on start and retries until connected, and the GM answers with a forced full snapshot.
+projectPlayerState() filters: notes require showToPlayers; hidden tokens are removed; combat entries linked to hidden tokens are removed; combat notes are blanked; roll-log lines naming hidden monsters are dropped; audio is muted; player token links to hidden tokens are cleared; heavy data URLs are blanked. The input state is never mutated.
+Heavy assets (map, overlay, token portraits) travel once by signature (length plus head and tail); the player caches them, rehydrates each snapshot, and prunes stale entries. Unchanged assets are never resent.
+Each snapshot carries the GM viewport; the player applies it immediately when the map is ready and defers through pendingViewport until a newly loaded image exists. MapView emits viewport changes from pan, wheel zoom, zoom buttons, fit, 100%, and centering.
+Message sequence numbers drop stale or duplicate messages; role checks mean a player never publishes and the GM ignores player messages.
+A launched window is ?view=player: it never calls Store.restore, sets autosaveDisabled, uses read-only session UI, hides the view toggle, launch button, and session-name field, and forces player view.
+
+Tasks
+
+T1.1.1: Inspect the existing state mutation and rendering architecture - done.
+T1.1.2: Implement a BroadcastChannel synchronization manager - done (src/sync.js).
+T1.1.3: Broadcast state changes from GM view - done (debounced store event subscriptions).
+T1.1.4: Implement ?view=player detection - done.
+T1.1.5: Add a Launch Player Window button - done.
+T1.1.6: Apply incoming updates in the player window - done (hydrated snapshots replace the local state).
+T1.1.7: Filter GM-only data before rendering the player view - done.
+T1.1.8: Disable editing controls in the player window - done (read-only session UI, hidden controls, player-mode input guards, autosave off).
+T1.1.9: Synchronize fog, tokens, map position, zoom, and combat - done (state snapshot plus viewport).
+T1.1.10: Add synchronization and permission-boundary tests - done (unit and browser).
+
+Acceptance Criteria
+
+Launching opens a separate player view - yes, a named popup at ?view=player.
+BroadcastChannel works without a backend - yes; no network request is made.
+State changes propagate in under 100 ms locally - yes; 84 ms end-to-end including the 20 ms debounce, 3 ms on the channel.
+GM-only pins, notes, and hidden monsters remain private - yes; absent from both the player state and the player DOM.
+The player window cannot mutate GM state - yes; player edits never reach the GM, and the next GM update resets them.
+Closing either window does not corrupt the session - yes; the GM keeps saving, a player window survives GM close, and a reopened window receives the current session.
+
+Progress
+
+Done: all of STORY-1.1. New src/sync.js (~330 lines) with projection, asset cache, and manager; MapView viewport API plus change events; async boot split for GM and player roles; launch button and player-window chrome.
+Verified: 147 tests, 147 pass, 0 fail (13 new sync tests). Browser run 20/20 with two real windows: privacy in state and DOM, 84 ms propagation, initial/zoom/pan viewport parity, player edit rejected and reset, GM survives player close, player survives GM close, reopened player reconnects, no console errors.
+No new dependency: the browser harness was throwaway.
+
+Known limitations
+
+The player window has no heartbeat, so after the GM closes it keeps the last snapshot and still reads "synced"; the state stays valid, and reopening reconnects.
+Player timers tick locally from the last snapshot rather than streaming every tick.
+
+Dependencies: Milestone 1 harness, Milestone 3 autosave (a player window disables it).
+
 AI Agent Implementation & Task Tracking Plan
 OSR Virtual Tabletop (VTT)
 
@@ -477,7 +542,7 @@ Objective: Improve the GM's ability to run exploration and combat while providin
 STORY-1.1: Dual-Window Sync via BroadcastChannel
 
 Priority: P1
-Status: NOT_STARTED
+Status: COMPLETE
 Primary Files: src/core.js, src/map.js, index.html
 
 Tasks
@@ -843,14 +908,14 @@ Final implementation summary has been recorded.
 Update this dashboard as work progresses.
 
 Epic	Stories	Completed	Status
-EPIC-01 Gameplay & Table UX	4	0/4	NOT_STARTED
+EPIC-01 Gameplay & Table UX	4	1/4	IN_PROGRESS
 EPIC-02 Storage & Performance	2	2/2	COMPLETE
 EPIC-03 Repository & Developer Polish	4	2/4	IN_PROGRESS
 EPIC-04 PDF Export & Import	2	0/2	NOT_STARTED
 EPIC-05 Players & Commands	2	0/2	NOT_STARTED
 EPIC-06 Discord Integration	2	0/2	NOT_STARTED
 EPIC-07 World Clock & Weather	2	0/2	NOT_STARTED
-TOTAL	18	4/18	IN_PROGRESS
+TOTAL	18	5/18	IN_PROGRESS
 
 14. Agent Execution Log
 
@@ -1297,3 +1362,63 @@ deleted after the run; no dependency was added to the project.
 Next Tasks:
 
 Milestone 5: dual-window synchronization via BroadcastChannel (STORY-1.1).
+
+--------------------------------------------------------------------------
+Implementation Log Entry 8
+--------------------------------------------------------------------------
+
+Date: 2026-12-09
+Epic: EPIC-01
+Story: STORY-1.1
+Task IDs: T1.1.1-T1.1.10
+Status: COMPLETE
+
+Files Modified:
+
+src/sync.js (new)
+src/main.js
+src/map.js
+src/session.js
+index.html
+styles.css
+tests/sync.test.js (new)
+tests/helpers/fake-channel.js (new)
+README.md
+project-tasks-foundation.md
+
+Implementation Summary:
+
+Added a BroadcastChannel sync layer with a player-safe projection. The GM
+publishes debounced snapshots carrying filtered state, asset references, only
+changed images, and the current viewport; the player sends a hello, caches
+assets by signature, hydrates each snapshot, and applies viewport changes.
+Projection drops hidden tokens, GM notes, combat entries for hidden tokens,
+combat notes, roll-log lines naming hidden monsters, and mutes audio. Sequence
+numbers discard stale messages and role checks stop a player publishing.
+
+MapView gained getViewport(), applyViewport() with deferred application until
+the map image loads, and viewport notifications from pan, zoom, fit, and
+centering. The header gained a Launch player window button. A ?view=player
+window never restores or writes autosave, uses read-only session UI, hides the
+toggle, launch button, and session field, and forces player view.
+
+Tests Executed:
+
+node --test - 147 tests, 147 pass, 0 fail (13 new sync tests).
+Playwright + Chromium with two real windows - 20/20: hidden monster and GM
+notes absent from player state and DOM; player audio muted; editing controls
+hidden; 84 ms end-to-end propagation (3 ms on the channel); initial, zoom, and
+pan viewport parity; player edits never reach the GM and are reset by the next
+update; GM survives player close; player survives GM close; a reopened player
+receives the current session; no console errors in either window.
+
+Issues / Blockers:
+
+No blocker. Documented limitations: the player window has no heartbeat, so it
+keeps showing its last snapshot after the GM closes (state stays valid, and
+reopening reconnects); player timers tick locally from the last snapshot. The
+throwaway browser harness was deleted; no dependency was added.
+
+Next Tasks:
+
+Milestone 6: dungeon tools and player/command foundations (STORY-1.2, STORY-1.3, STORY-5.1, STORY-5.2).

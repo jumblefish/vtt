@@ -126,7 +126,10 @@ export async function loadSessionFile(store, file, { silent = false } = {}) {
   return state;
 }
 
-export function initSessionUI(store) {
+export function initSessionUI(store, { readOnly = false } = {}) {
+  // A synced player window never saves, loads, resets, or imports anything.
+  if (readOnly) return { readOnly: true, saveSession: () => null, loadSessionFile: () => null };
+
   const saveBtn = document.getElementById("btn-save");
   const loadBtn = document.getElementById("btn-load");
   const fileInput = document.getElementById("file-load-session");

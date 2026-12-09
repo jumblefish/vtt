@@ -48,6 +48,11 @@ function sourceSignature(source) {
   return `${source.kind}|${source.key || ""}|${source.name || ""}|${source.dataUrl ? source.dataUrl.length : 0}|${source.dataUrl ? source.dataUrl.slice(0, 48) : ""}`;
 }
 
+function fogSignature(fog) {
+  const ops = fog?.ops ?? [];
+  return `${fog?.enabled ? 1 : 0}|${ops.length}|${ops[0]?.id ?? ""}|${ops[ops.length - 1]?.id ?? ""}`;
+}
+
 function overlaySignature(overlay) {
   if (!overlay) return "none";
   return `${overlay.name || ""}|${overlay.dataUrl ? overlay.dataUrl.length : 0}|${overlay.dataUrl ? overlay.dataUrl.slice(0, 48) : ""}`;
@@ -102,6 +107,7 @@ export class MapView {
     this.offsetY = 0;
     this.fitScale = 1;
     this.hasFitted = false;
+    this.pendingViewport = null;
 
     this.viewMode = "gm";
     this.tool = "select";
@@ -129,6 +135,7 @@ export class MapView {
     this.fogScale = 1;
     this.fogDirty = true;
     this.lastFogOpsCount = -1;
+    this.lastFogSig = null;
 
     this.tokenImageCache = new Map();
     this.loadSerial = 0;
@@ -155,7 +162,7 @@ export class MapView {
       this.closeTooltip();
       this.scaleOnNextLoad = false;
       this.resetTransientTools();
-      this.syncFromState(true);
+      this.syncFromState();
     });
 
     this.syncFromState(true);
@@ -397,7 +404,9 @@ export class MapView {
       this.overlaySig = overlaySig;
       this.loadOverlayImage();
     }
-    if (force || mapState.fog.ops.length !== this.lastFogOpsCount) {
+    const fogSig = fogSignature(mapState.fog);
+    if (force || fogSig !== this.lastFogSig) {
+      this.lastFogSig = fogSig;
       this.buildFog();
     }
     const badge = document.getElementById("map-view-badge");
@@ -526,7 +535,12 @@ export class MapView {
       this.scaleOnNextLoad = false;
       this.hasFitted = false;
       this.buildFog();
-      this.fitToView();
+      if (this.pendingViewport) {
+        this.fitToView();
+        this.applyPendingViewport({ consume: true });
+      } else {
+        this.fitToView();
+      }
       this.loadingEl.hidden = true;
       this.emptyEl.hidden = true;
       this.syncStatus();
@@ -954,11 +968,45 @@ export class MapView {
     return this.screenToImage(rect.width / 2, rect.height / 2);
   }
 
+  /** Current pan/zoom, shaped for the sync channel. */
+  getViewport() {
+    return { scale: this.scale, x: this.offsetX, y: this.offsetY };
+  }
+
+  /** Apply a viewport from the GM window, deferring until the map has loaded. */
+  applyViewport(viewport) {
+    if (!viewport) return;
+    const scale = Number(viewport.scale);
+    const x = Number(viewport.x);
+    const y = Number(viewport.y);
+    if (!Number.isFinite(scale) || scale <= 0 || !Number.isFinite(x) || !Number.isFinite(y)) return;
+    this.pendingViewport = { scale, x, y };
+    if (this.img) this.applyPendingViewport();
+  }
+
+  applyPendingViewport({ consume = false } = {}) {
+    if (!this.pendingViewport || !this.img) return;
+    const { scale, x, y } = this.pendingViewport;
+    if (consume) this.pendingViewport = null;
+    this.scale = clamp(scale, Math.max(0.015, this.fitScale * 0.18), 10);
+    this.offsetX = x;
+    this.offsetY = y;
+    this.hasFitted = true;
+    if (this.zoomLabel) this.zoomLabel.textContent = `${Math.round(this.scale * 100)}%`;
+    this.requestRender();
+  }
+
+  /** Tell listeners (the sync manager) that the viewport moved. */
+  notifyViewport() {
+    this.store.emit("viewport", this.getViewport());
+  }
+
   centerOn(imageX, imageY) {
     const rect = this.wrap.getBoundingClientRect();
     this.offsetX = rect.width / 2 - imageX * this.scale;
     this.offsetY = rect.height / 2 - imageY * this.scale;
     this.requestRender();
+    this.notifyViewport();
   }
 
   onPointerDown(event) {
@@ -1092,6 +1140,7 @@ export class MapView {
         this.offsetX = this.drag.startOffsetX + totalX;
         this.offsetY = this.drag.startOffsetY + totalY;
         this.requestRender();
+        this.notifyViewport();
         return;
       }
 
@@ -1225,6 +1274,7 @@ export class MapView {
     this.offsetY = screenY - image.y * this.scale;
     if (this.zoomLabel) this.zoomLabel.textContent = `${Math.round(this.scale * 100)}%`;
     this.requestRender();
+    this.notifyViewport();
   }
 
   fitToView(padding = 34) {
@@ -1240,6 +1290,7 @@ export class MapView {
     this.hasFitted = true;
     if (this.zoomLabel) this.zoomLabel.textContent = `${Math.round(this.scale * 100)}%`;
     this.requestRender();
+    this.notifyViewport();
   }
 
   resetToHundred() {
@@ -1251,6 +1302,7 @@ export class MapView {
     this.offsetY = rect.height / 2 - center.y;
     if (this.zoomLabel) this.zoomLabel.textContent = "100%";
     this.requestRender();
+    this.notifyViewport();
   }
 
   setTool(tool) {
