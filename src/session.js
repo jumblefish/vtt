@@ -15,6 +15,7 @@ import {
   readFileAsText,
   toast,
 } from "./ui.js";
+import { detectSchemaVersion, migrateState } from "./migrations.js";
 
 export function createSessionSnapshot(state) {
   return {
@@ -25,7 +26,12 @@ export function createSessionSnapshot(state) {
   };
 }
 
-export function parseSessionJson(text) {
+/**
+ * Validate, migrate, and normalise a session payload.
+ * Returns the state plus what the migration pipeline did, so the UI can tell
+ * the user when a session was upgraded.
+ */
+export function parseSessionPayload(text) {
   let parsed;
   try {
     parsed = JSON.parse(text);
@@ -36,22 +42,8 @@ export function parseSessionJson(text) {
     throw new Error("The file does not contain a session object.");
   }
 
-  const version = parsed.schemaVersion;
-  if (version === undefined || version === null) {
-    throw new Error("No schemaVersion found — this does not look like an OSR Remote VTT session file.");
-  }
-  if (!Number.isInteger(version)) {
-    throw new Error("The session schemaVersion is malformed.");
-  }
-  if (version > SCHEMA_VERSION) {
-    throw new Error(`This session was created with a newer schema (v${version}); this app supports v${SCHEMA_VERSION}.`);
-  }
-  if (version < 1) {
-    throw new Error(`Unsupported session schema version v${version}.`);
-  }
-  if (version !== SCHEMA_VERSION) {
-    throw new Error(`Unsupported session schema version v${version}; expected v${SCHEMA_VERSION}.`);
-  }
+  // Missing, malformed, unsupported, and future versions all throw here.
+  const envelopeVersion = detectSchemaVersion(parsed);
 
   let stateCandidate;
   if (parsed.state && typeof parsed.state === "object" && !Array.isArray(parsed.state)) {
@@ -59,6 +51,11 @@ export function parseSessionJson(text) {
       throw new Error(`That file belongs to a different application (${String(parsed.app).slice(0, 60)}).`);
     }
     stateCandidate = parsed.state;
+    if (stateCandidate.schemaVersion !== undefined && stateCandidate.schemaVersion !== envelopeVersion) {
+      throw new Error(
+        `The session envelope says schema v${envelopeVersion} but its state says v${stateCandidate.schemaVersion}.`,
+      );
+    }
   } else {
     // Tolerate a bare state snapshot saved by hand or by an older tool.
     stateCandidate = parsed;
@@ -72,8 +69,20 @@ export function parseSessionJson(text) {
     throw new Error("The session file is missing its timers, map, tokens, and combat data.");
   }
 
-  const state = normalizeState(stateCandidate);
-  return state;
+  const migration = migrateState(stateCandidate, { fromVersion: envelopeVersion });
+  const state = normalizeState(migration.state);
+  return {
+    state,
+    fromVersion: migration.fromVersion,
+    toVersion: migration.toVersion,
+    migrated: migration.migrated,
+    applied: migration.applied,
+  };
+}
+
+/** Backwards-compatible wrapper: returns the migrated, normalised state. */
+export function parseSessionJson(text) {
+  return parseSessionPayload(text).state;
 }
 
 export function saveSession(store, { silent = false } = {}) {
@@ -98,10 +107,18 @@ export async function loadSessionFile(store, file, { silent = false } = {}) {
     throw new Error("That session file is too large (80 MB maximum).");
   }
   const text = await readFileAsText(file);
-  const state = parseSessionJson(text);
+  const payload = parseSessionPayload(text);
+  const state = payload.state;
   store.replaceState(state);
   store.saveSoon(100);
   if (!silent) {
+    if (payload.migrated) {
+      toast(
+        `Session upgraded from schema v${payload.fromVersion} to v${payload.toVersion}.`,
+        "info",
+        5200,
+      );
+    }
     const timerCount = state.timers.items.length;
     const tokenCount = state.tokens.length;
     toast(`Session loaded: ${state.meta.name} · ${timerCount} timer${timerCount === 1 ? "" : "s"}, ${tokenCount} token${tokenCount === 1 ? "" : "s"}.`, "success", 4500);

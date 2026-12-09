@@ -27,13 +27,13 @@ import {
 
 test("constants identify the app and the current schema", () => {
   assert.equal(APP_ID, "osr-remote-vtt");
-  assert.equal(SCHEMA_VERSION, 1);
+  assert.equal(SCHEMA_VERSION, 2);
   assert.equal(STORAGE_KEY, "osr-vtt.autosave.v1");
 });
 
 test("createDefaultState returns the documented empty table", () => {
   const state = createDefaultState();
-  assert.equal(state.schemaVersion, 1);
+  assert.equal(state.schemaVersion, 2);
   assert.equal(state.timers.paused, false);
   assert.deepEqual(state.timers.items, []);
   assert.equal(state.map.source.kind, "builtin");
@@ -45,12 +45,19 @@ test("createDefaultState returns the documented empty table", () => {
   assert.equal(state.combat.round, 1);
   assert.equal(state.combat.active, false);
   assert.equal(state.audio.volume, 0.6);
+  assert.deepEqual(state.players, []);
+  assert.deepEqual(state.dungeonTurn, { count: 0, wanderEvery: 2, restEvery: 6 });
+  assert.deepEqual(state.world.clock, { year: 1, month: 1, day: 1, hour: 8, minute: 0 });
+  assert.equal(state.world.calendarPreset, "standard");
+  assert.equal(state.world.syncWithTimers, true);
+  assert.equal(state.world.weather.biome, "temperate");
+  assert.equal(state.world.weather.enabled, false);
 });
 
 test("normalizeState turns non-object input into a default state", () => {
   for (const input of [null, undefined, [], "nope", 42, true]) {
     const state = normalizeState(input);
-    assert.equal(state.schemaVersion, 1);
+    assert.equal(state.schemaVersion, 2);
     assert.deepEqual(state.tokens, []);
     assert.deepEqual(state.timers.items, []);
     assert.equal(state.map.source.key, "osr");
@@ -58,8 +65,105 @@ test("normalizeState turns non-object input into a default state", () => {
 });
 
 test("schemaVersion is always forced to the current version", () => {
-  assert.equal(normalizeState({ schemaVersion: 9 }).schemaVersion, 1);
-  assert.equal(normalizeState({ schemaVersion: 0 }).schemaVersion, 1);
+  // normalizeState is the internal sanitiser; the load pipeline rejects future
+  // versions before this point (see tests/migration.test.js).
+  assert.equal(normalizeState({ schemaVersion: 9 }).schemaVersion, 2);
+  assert.equal(normalizeState({ schemaVersion: 0 }).schemaVersion, 2);
+});
+
+/* --------------------------------------------------------------------------
+   Schema version 2 sections
+   -------------------------------------------------------------------------- */
+
+test("players normalise with HP clamps and safe fields", () => {
+  const state = normalizeState({
+    tokens: [{ id: "token_aria", x: 1, y: 1, name: "Aria" }],
+    players: [
+      {
+        id: "player_aria", name: "  Aria  ", tokenId: "token_aria",
+        hp: { current: 99, max: 8 }, ac: " 12 ", statusEffects: ["Blessed", "Blessed", 7],
+        inventory: ["Torch", { id: "item_rope", name: "Rope", slots: 1, qty: 2 }],
+        spellSlots: { 1: 2, 2: 0, 10: 9 },
+      },
+      { id: "player_bram", name: "Bram", tokenId: "token_gone", hp: { max: 0 } },
+      "not a player",
+    ],
+  });
+
+  assert.equal(state.players.length, 2);
+  const [aria, bram] = state.players;
+  assert.equal(aria.name, "Aria");
+  assert.equal(aria.tokenId, "token_aria");
+  assert.deepEqual(aria.hp, { current: 8, max: 8 });
+  assert.equal(aria.ac, "12");
+  assert.deepEqual(aria.statusEffects, ["Blessed"]);
+  assert.equal(aria.inventory.length, 2);
+  assert.equal(aria.inventory[0].name, "Torch");
+  assert.equal(aria.inventory[0].slots, 1);
+  assert.equal(aria.inventory[1].id, "item_rope");
+  assert.equal(aria.inventory[1].qty, 2);
+  assert.deepEqual(aria.spellSlots, { 1: 2, 2: 0 });
+
+  assert.equal(bram.tokenId, null, "a token link with no token is dropped");
+  assert.deepEqual(bram.hp, { current: 1, max: 1 }, "max HP floors at 1");
+});
+
+test("bad inventory entries are dropped and quantities clamp", () => {
+  const state = normalizeState({
+    players: [{
+      id: "player_a", name: "A",
+      inventory: [null, { name: "" }, { name: "Spike", qty: 5000, slots: -3 }, 42],
+    }],
+  });
+  assert.equal(state.players[0].inventory.length, 1);
+  assert.equal(state.players[0].inventory[0].name, "Spike");
+  assert.equal(state.players[0].inventory[0].qty, 999);
+  assert.equal(state.players[0].inventory[0].slots, 0);
+});
+
+test("dungeonTurn clamps its counters", () => {
+  const state = normalizeState({ dungeonTurn: { count: -5, wanderEvery: 0, restEvery: 999 } });
+  assert.deepEqual(state.dungeonTurn, { count: 0, wanderEvery: 1, restEvery: 100 });
+  assert.deepEqual(normalizeState({ dungeonTurn: null }).dungeonTurn, {
+    count: 0, wanderEvery: 2, restEvery: 6,
+  });
+});
+
+test("world clock and weather clamp to documented ranges", () => {
+  const state = normalizeState({
+    world: {
+      clock: { year: 0, month: 99, day: 99, hour: 99, minute: 99 },
+      calendarPreset: "forgotten-realms",
+      syncWithTimers: "yes",
+      weather: { enabled: 1, biome: "moon", condition: "lava", intensity: 9, wind: "hurricane", mechanicalNote: "x".repeat(400) },
+    },
+  });
+  assert.deepEqual(state.world.clock, { year: 1, month: 12, day: 31, hour: 23, minute: 59 });
+  assert.equal(state.world.calendarPreset, "standard");
+  assert.equal(state.world.syncWithTimers, true, "non-boolean falls back to the default");
+  assert.equal(state.world.weather.enabled, false);
+  assert.equal(state.world.weather.biome, "temperate");
+  assert.equal(state.world.weather.condition, "clear");
+  assert.equal(state.world.weather.intensity, 3);
+  assert.equal(state.world.weather.wind, "calm");
+  assert.equal(state.world.weather.mechanicalNote.length, 200);
+});
+
+test("valid world and weather values survive normalisation", () => {
+  const state = normalizeState({
+    world: {
+      clock: { year: 2, month: 3, day: 12, hour: 21, minute: 30 },
+      calendarPreset: "greyhawk",
+      syncWithTimers: false,
+      weather: { enabled: true, biome: "arctic", condition: "snow", intensity: 1.5, wind: "gale", mechanicalNote: "Cold", showCanvasEffect: true },
+    },
+  });
+  assert.deepEqual(state.world.clock, { year: 2, month: 3, day: 12, hour: 21, minute: 30 });
+  assert.equal(state.world.calendarPreset, "greyhawk");
+  assert.equal(state.world.syncWithTimers, false);
+  assert.equal(state.world.weather.condition, "snow");
+  assert.equal(state.world.weather.intensity, 1.5);
+  assert.equal(state.world.weather.showCanvasEffect, true);
 });
 
 /* --------------------------------------------------------------------------

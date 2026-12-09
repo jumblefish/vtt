@@ -1,0 +1,221 @@
+{
+  "app": "osr-remote-vtt",
+  "schemaVersion": 2,
+  "savedAt": "2026-12-01T19:00:00.000Z",
+  "state": {
+    "schemaVersion": 2,
+    "meta": {
+      "name": "Session 5 — The Ghoul Warrens",
+      "createdAt": "2026-12-01T18:00:00.000Z",
+      "updatedAt": "2026-12-01T19:00:00.000Z"
+    },
+    "timers": {
+      "paused": false,
+      "items": [
+        {
+          "id": "timer_lantern01",
+          "label": "Bram's lantern",
+          "category": "light",
+          "durationSec": 14400,
+          "remainingSec": 12000,
+          "running": true,
+          "expired": false,
+          "notified": false,
+          "createdAt": "2026-12-01T19:00:00.000Z"
+        }
+      ]
+    },
+    "map": {
+      "source": {
+        "kind": "builtin",
+        "key": "modern",
+        "src": "images/map_modern.jpg",
+        "dataUrl": null,
+        "name": "White Plume Mountain — Illustrated"
+      },
+      "grid": {
+        "enabled": true,
+        "size": 40,
+        "opacity": 0.22,
+        "color": "#e0b15c"
+      },
+      "overlay": {
+        "enabled": false,
+        "name": "",
+        "dataUrl": null,
+        "opacity": 0.55
+      },
+      "notes": {
+        "enabled": true,
+        "items": [
+          {
+            "id": "note_v2a",
+            "x": 140,
+            "y": 260,
+            "text": "Ghouls lair beyond the arch.",
+            "showToPlayers": false,
+            "createdAt": "2026-12-01T19:00:00.000Z"
+          }
+        ]
+      },
+      "fog": {
+        "enabled": true,
+        "ops": [
+          {
+            "id": "fog_v2a",
+            "mode": "reveal",
+            "shape": {
+              "type": "rect",
+              "x": 80,
+              "y": 80,
+              "w": 420,
+              "h": 320
+            }
+          }
+        ]
+      }
+    },
+    "tokens": [
+      {
+        "id": "token_aria",
+        "name": "Aria",
+        "type": "player",
+        "x": 220,
+        "y": 260,
+        "r": 40,
+        "hidden": false,
+        "description": "Elf magic-user, level 3.",
+        "image": "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==",
+        "color": "#6fa8ff",
+        "maxHp": 8,
+        "hp": 8,
+        "defeated": false,
+        "createdAt": "2026-12-01T19:00:00.000Z"
+      }
+    ],
+    "combat": {
+      "mode": "side",
+      "active": true,
+      "round": 2,
+      "activeId": "combat_aria",
+      "activeSide": "party",
+      "initiative": {
+        "party": 4,
+        "monster": 3
+      },
+      "sync": true,
+      "skipDefeated": true,
+      "items": [
+        {
+          "id": "combat_aria",
+          "name": "Aria",
+          "side": "party",
+          "initiative": 4,
+          "initMod": 1,
+          "hp": 8,
+          "maxHp": 8,
+          "ac": "12",
+          "notes": "",
+          "tokenId": "token_aria",
+          "defeated": false,
+          "createdAt": "2026-12-01T19:00:00.000Z"
+        }
+      ],
+      "log": [
+        {
+          "id": "log_v2a",
+          "text": "Round 2 — the ghouls close in.",
+          "at": "2026-12-01T19:00:00.000Z"
+        }
+      ]
+    },
+    "audio": {
+      "enabled": true,
+      "volume": 0.4
+    },
+    "players": [
+      {
+        "id": "player_aria",
+        "name": "Aria",
+        "tokenId": "token_aria",
+        "hp": {
+          "current": 8,
+          "max": 8
+        },
+        "ac": "12",
+        "statusEffects": [
+          "Blessed"
+        ],
+        "inventory": [
+          {
+            "id": "item_torch",
+            "name": "Torch",
+            "slots": 1,
+            "description": "Burns 6 turns.",
+            "qty": 3
+          },
+          {
+            "id": "item_rope",
+            "name": "Rope (50 ft)",
+            "slots": 1,
+            "description": "",
+            "qty": 1
+          }
+        ],
+        "spellSlots": {
+          "1": 2,
+          "2": 0
+        }
+      },
+      {
+        "id": "player_bram",
+        "name": "Bram",
+        "tokenId": "token_missing",
+        "hp": {
+          "current": 3,
+          "max": 10
+        },
+        "ac": "14",
+        "statusEffects": [
+          "Poisoned",
+          "Darkvision"
+        ],
+        "inventory": [
+          {
+            "id": "item_lantern",
+            "name": "Lantern",
+            "slots": 1,
+            "description": "",
+            "qty": 1
+          }
+        ],
+        "spellSlots": {}
+      }
+    ],
+    "dungeonTurn": {
+      "count": 7,
+      "wanderEvery": 2,
+      "restEvery": 6
+    },
+    "world": {
+      "clock": {
+        "year": 2,
+        "month": 3,
+        "day": 12,
+        "hour": 21,
+        "minute": 30
+      },
+      "calendarPreset": "greyhawk",
+      "syncWithTimers": false,
+      "weather": {
+        "enabled": true,
+        "biome": "mountain",
+        "condition": "storm",
+        "intensity": 2,
+        "wind": "strong",
+        "mechanicalNote": "Missile fire at -2; visibility 60 ft.",
+        "showCanvasEffect": true
+      }
+    }
+  }
+}

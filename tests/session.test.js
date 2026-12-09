@@ -57,7 +57,7 @@ test("createSessionSnapshot deep copies the state", () => {
 test("the full fixture loads with every section intact", () => {
   const state = parseFixture("session-v1-full.json");
 
-  assert.equal(state.schemaVersion, 1);
+  assert.equal(state.schemaVersion, 2, "a v1 file is migrated on load");
   assert.equal(state.meta.name, "Session 4 — The Boiling Lake");
   assert.equal(state.timers.items.length, 3);
   assert.equal(state.timers.items[0].label, "Aria's torch");
@@ -88,6 +88,11 @@ test("the full fixture loads with every section intact", () => {
   assert.equal(state.combat.items[0].tokenId, "token_hero01");
   assert.equal(state.combat.log.length, 2);
   assert.equal(state.audio.volume, 0.5);
+
+  // v2 sections arrive with defaults from the migration.
+  assert.deepEqual(state.players, []);
+  assert.equal(state.dungeonTurn.count, 0);
+  assert.equal(state.world.clock.hour, 8);
 });
 
 test("the minimal fixture loads an empty table", () => {
@@ -168,7 +173,7 @@ const REJECTIONS = [
   ["corrupt-null.json", /^The file does not contain a session object\.$/],
   ["corrupt-missing-version.json", /^No schemaVersion found/],
   ["corrupt-noninteger-version.json", /^The session schemaVersion is malformed\.$/],
-  ["corrupt-newer-version.json", /^This session was created with a newer schema \(v2\); this app supports v1\.$/],
+  ["corrupt-newer-version.json", /^This session was created with a newer schema \(v3\); this app supports v2\.$/],
   ["corrupt-version-zero.json", /^Unsupported session schema version v0\.$/],
   ["corrupt-foreign-app.json", /^That file belongs to a different application \(some-other-vtt\)\.$/],
   ["corrupt-empty-state.json", /^The session file is missing its timers, map, tokens, and combat data\.$/],
@@ -185,13 +190,13 @@ for (const [name, pattern] of REJECTIONS) {
   });
 }
 
-test("a version-2 file is rejected before the app check runs", () => {
+test("a version-3 file is rejected before the app check runs", () => {
   const text = JSON.stringify({
     app: "some-other-vtt",
-    schemaVersion: 2,
+    schemaVersion: 3,
     state: { timers: { items: [] } },
   });
-  assert.throws(() => parseSessionJson(text), /newer schema \(v2\)/);
+  assert.throws(() => parseSessionJson(text), /newer schema \(v3\)/);
 });
 
 test("valid files never throw", () => {
@@ -200,6 +205,7 @@ test("valid files never throw", () => {
     "session-v1-minimal.json",
     "session-v1-uploaded-map.json",
     "session-v1-extra-keys.json",
+    "session-v2-full.json",
     "autosave-v1.json",
     "hostile-data-url.json",
     "hostile-proto-pollution.json",
@@ -221,7 +227,7 @@ test("saveNow writes the bare state under the autosave key", (t) => {
   assert.ok(raw, "autosave key should be written");
 
   const payload = JSON.parse(raw);
-  assert.equal(payload.schemaVersion, 1);
+  assert.equal(payload.schemaVersion, 2);
   assert.equal("app" in payload, false, "autosave stores bare state, not an envelope");
   assert.equal(payload.meta.name, "Session 4 — The Boiling Lake");
 });
@@ -238,6 +244,18 @@ test("loadAutosave restores the saved state", (t) => {
   assert.deepEqual(restored, normalizeState(JSON.parse(storage.getItem(STORAGE_KEY))));
 });
 
+test("loadAutosave migrates a v1 payload to v2", (t) => {
+  const storage = installMemoryStorage(t);
+  storage.setItem(STORAGE_KEY, readFixtureText("autosave-v1.json"));
+
+  const restored = Store.loadAutosave();
+  assert.ok(restored);
+  assert.equal(restored.schemaVersion, 2);
+  assert.equal(restored.timers.items.length, 3);
+  assert.deepEqual(restored.players, []);
+  assert.equal(restored.world.clock.hour, 8);
+});
+
 test("loadAutosave returns null when nothing is stored", (t) => {
   installMemoryStorage(t);
   assert.equal(Store.loadAutosave(), null);
@@ -248,8 +266,12 @@ test("loadAutosave ignores corrupt or future payloads", (t) => {
   storage.setItem(STORAGE_KEY, "{not json");
   assert.equal(Store.loadAutosave(), null);
 
-  storage.setItem(STORAGE_KEY, JSON.stringify({ schemaVersion: 2, meta: { name: "future" } }));
-  assert.equal(Store.loadAutosave(), null);
+  storage.setItem(STORAGE_KEY, JSON.stringify({ schemaVersion: 3, meta: { name: "future" } }));
+  assert.equal(Store.loadAutosave(), null, "a newer payload is not restored");
+  assert.ok(
+    storage.getItem(`${STORAGE_KEY}.future-v3`),
+    "the newer payload is copied aside before it can be overwritten",
+  );
 
   storage.setItem(STORAGE_KEY, JSON.stringify(["array"]));
   assert.equal(Store.loadAutosave(), null);

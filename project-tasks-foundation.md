@@ -199,9 +199,86 @@ Recorded for visibility only; none may be fixed inside M1.
 
 The quota branch of Store.saveNow() throws when `document` is unavailable, because toast() runs inside the catch block.
 normalizeTimer() allows remainingSec up to 315,360,000 seconds (roughly ten years) while durationSec is capped at 31,536,000, so an imported timer can start over-long.
-parseSessionJson() rejects any schemaVersion below 1 and any version above the current one; the versioned migration pipeline required by INTEGRATION-01 does not exist yet.
+parseSessionJson() rejected any schemaVersion below 1 and any version above the current one, with no migration pipeline (resolved in Milestone 2).
 applyShift() does not cap remainingSec at durationSec, so a large forward shift leaves a timer with more time than its nominal duration (pinned by a test, not fixed).
 TimersUI.render() re-applies the first preset (torch, 60 minutes) to the add-timer form on every render, so the minutes field resets after any commit while a GM may be typing into it.
+
+MILESTONE 2 - CENTRALIZED SCHEMA MIGRATION
+
+Priority: P0
+Status: COMPLETE - v2 pipeline shipped and verified in a browser on 2026-12-08 (section 14)
+Primary Files: src/migrations.js, src/core.js, src/session.js, tests/migration.test.js, tests/fixtures/, README.md, project-tasks-foundation.md
+
+Objective: give the application one schema-version authority and one migration pipeline, then use it to ship schemaVersion 2 (players, dungeon turn, world) so that every existing v1 session and autosave payload loads through the same path without data loss.
+
+Scope boundaries
+
+M2 changes serialization, validation, and defaults only. Player, turn-tracker, clock, and weather interfaces arrive in later milestones and read the v2 containers added here.
+v1 remains the only supported input version. v0 and malformed files stay rejected, and versions above the current one are rejected rather than guessed.
+The frozen v1 fixture corpus is not rewritten. The one fixture whose meaning is "newer than the app" is retargeted to v3 because v2 is now current, and that is recorded in tests/fixtures/README.md.
+No IndexedDB work here; M3 consumes this pipeline when autosave moves.
+
+Verified starting conditions
+
+At the start of M2, SCHEMA_VERSION = 1 lived in src/core.js, Store.loadAutosave rejected any payload whose version differed, and parseSessionJson rejected any version that was not exactly 1. All three now flow through one pipeline.
+Session envelopes carry {app, schemaVersion, savedAt, state}; autosave payloads are bare state objects. Both can carry schemaVersion.
+normalizeState() rebuilds every field from an allow-list and then pins schemaVersion to the current constant, so additive sections get defaults but nothing is migrated explicitly.
+Player, dungeon-turn, clock, and weather shapes come from design_document.md (Story 5.1, 1.2, 7.1, 7.2), so v2 can be defined now without inventing fields.
+
+INTEGRATION-01: Single Version Authority and Migration Pipeline
+
+Tasks
+
+T2.1.1: Inventory every read and write of schemaVersion across src/, tests/, and fixtures.
+T2.1.2: Add src/migrations.js with SCHEMA_VERSION, FIRST_SUPPORTED_VERSION, the ordered MIGRATIONS registry, createV2Defaults(), detectSchemaVersion(), and migrateState().
+T2.1.3: Re-export SCHEMA_VERSION from src/core.js so every existing import keeps working unchanged.
+T2.1.4: Route parseSessionJson through detect -> migrate -> normalize, and add parseSessionPayload() returning { state, fromVersion, toVersion, migrated }.
+T2.1.5: Route Store.loadAutosave through the same migration path instead of rejecting mismatched versions.
+T2.1.6: Reject versions above current, non-integer versions, versions below 1, and an envelope/state version disagreement, each with a specific message.
+T2.1.7: Prove sequential application with an injected synthetic chain in tests.
+T2.1.8: Keep migration and normalization separate: migrateState() transforms, normalizeState() sanitises.
+
+SCHEMA VERSION 2
+
+Tasks
+
+T2.2.1: Add players: [] with {id, name, tokenId, hp: {current, max}, ac, statusEffects, inventory, spellSlots}, normalised defensively.
+T2.2.2: Add dungeonTurn {count, wanderEvery, restEvery} with defaults 0 / 2 / 6.
+T2.2.3: Add world {clock: {year, month, day, hour, minute}, calendarPreset, syncWithTimers, weather} with documented defaults.
+T2.2.4: Implement the 1 -> 2 migration: add missing sections, preserve every v1 section verbatim, and set the version to 2.
+T2.2.5: Guarantee normalisation never writes schemaVersion 1, and that a v1 payload cannot be re-saved as v1.
+T2.2.6: Normalise player records (HP clamps, AC, status list, inventory entries, spell slots) and drop token links that point at no token.
+T2.2.7: Normalise dungeonTurn counters and world clock/weather with range clamps and allow-lists.
+T2.2.8: Surface migration in the UI: loading a v1 file shows a "migrated from v1 to v2" toast; autosave restore stays silent.
+T2.2.9: Add a v2 fixture with populated players, dungeon turn, clock, and weather; keep the v1 fixtures frozen.
+T2.2.10: Replace the migration.test.js todos with lossless v1 -> v2 tests, idempotence tests, and rejection tests.
+
+Progress
+
+Done: T2.1.1-T2.1.8 and T2.2.1-T2.2.10. src/migrations.js owns SCHEMA_VERSION = 2, FIRST_SUPPORTED_VERSION, the ordered MIGRATIONS registry, createV2Defaults(), detectSchemaVersion(), and migrateState(); src/core.js re-exports SCHEMA_VERSION and builds its defaults from the same v2 definitions. loadAutosave migrates v1 payloads and backs up any future-version payload to osr-vtt.autosave.v1.future-vN before it could be overwritten. parseSessionPayload() reports what migrated, and loadSessionFile() toasts the upgrade. The corpus is 17 fixtures: the 7 v1 loadables (now migrating), the 9 rejections, and session-v2-full.json; corrupt-newer-version.json was deliberately retargeted to v3 and that exception is documented in tests/fixtures/README.md.
+Verified: 108 tests, 108 pass, 0 todo; browser run 16/16 checks covering boot from a v1 autosave, v1 file upgrade toast, v3 rejection, v2 load with populated players/turn/weather, and a v2 autosave reload.
+No network, no new dependency: the migration pipeline is native JavaScript and the browser harness was throwaway.
+
+Acceptance Criteria
+
+One module defines the current schema version; no other file hard-codes it.
+A v1 session file and a v1 autosave payload both load and become v2 with zero loss: meta, timers, map, fog, notes, tokens, combat, and audio.
+The v1 fixtures are covered by tests; the v2 fixture loads unchanged and stays v2.
+schemaVersion 3 is rejected, as are v0, missing, non-integer, and mismatched envelope/state versions, each with a specific message.
+The synthetic chain proves migrations run in order and exactly once each.
+Loading a migrated file tells the user it was migrated.
+README documents the version policy and the v2 state shape.
+
+Dependencies: Milestone 1 harness, fixtures, and the existing load pipeline.
+
+Implementation sequence
+
+Step 1: Add src/migrations.js and move the version authority there; re-export from core.js.
+Step 2: Extend createDefaultState() and normalizeState() with the v2 sections.
+Step 3: Implement the 1 -> 2 migration and wire parseSessionPayload() and Store.loadAutosave() through it.
+Step 4: Update the affected core/session tests and add tests/migrations.test.js.
+Step 5: Retarget the newer-version fixture to v3 and add the v2 fixture.
+Step 6: Document the policy in README and verify in a browser.
 
 AI Agent Implementation & Task Tracking Plan
 OSR Virtual Tabletop (VTT)
@@ -926,3 +1003,66 @@ Next Tasks:
 
 Milestone 1 is complete. Start Milestone 2 with STORY-2.1 (IndexedDB autosave)
 and fill in the tests/migration.test.js todos.
+
+--------------------------------------------------------------------------
+Implementation Log Entry 5
+--------------------------------------------------------------------------
+
+Date: 2026-12-08
+Epic: Cross-epic (INTEGRATION-01)
+Story: Milestone 2 - Centralized schema migration
+Task IDs: T2.1.1-T2.1.8, T2.2.1-T2.2.10
+Status: COMPLETE
+
+Files Modified:
+
+src/migrations.js (new)
+src/core.js
+src/session.js
+tests/core.test.js
+tests/session.test.js
+tests/migration.test.js
+tests/fixtures/session-v2-full.json (new)
+tests/fixtures/corrupt-newer-version.json
+tests/fixtures/README.md
+README.md
+project-tasks-foundation.md
+
+Implementation Summary:
+
+Added src/migrations.js as the single schema-version authority: SCHEMA_VERSION
+= 2, FIRST_SUPPORTED_VERSION = 1, an ordered MIGRATIONS registry,
+createV2Defaults(), detectSchemaVersion(), and migrateState(). The v1 -> v2
+migration adds players, dungeonTurn, and world containers and preserves every
+existing field. core.js re-exports SCHEMA_VERSION and builds its defaults from
+the same definitions; normalizeState now sanitises player records (HP clamps,
+AC, status list, inventory entries, spell slots, dangling token links), the
+dungeon turn counters, and the world clock and weather with clamps and
+allow-lists.
+
+Session import now runs detect -> migrate -> normalize through
+parseSessionPayload(), which reports fromVersion/toVersion/migrated; loading a
+v1 file shows "Session upgraded from schema v1 to v2." Autosave restore uses
+the same pipeline, and a payload from a newer app is copied to
+osr-vtt.autosave.v1.future-vN before the current app could overwrite it.
+
+Tests Executed:
+
+node --test - 108 tests, 108 pass, 0 fail, 0 todo.
+Playwright 1.65.2 + Chromium headless-shell smoke - 16/16 checks: v1 autosave
+boots as v2 with data intact; v2 defaults present; status badge shows schema v2;
+v1 file load shows the upgrade toast and keeps timers/tokens/combat/fog; v3 file
+rejected with the documented message; v2 file loads with populated players
+(dangling tokenId cleared), turn 7, storm weather; reload restores the v2
+autosave and writes schemaVersion 2; one expected console diagnostic for the
+rejected file and no unexpected errors.
+
+Issues / Blockers:
+
+None. The browser harness lived in tmp-browser/ and was deleted after the run;
+no dependency was added to the project.
+
+Next Tasks:
+
+Milestone 3: IndexedDB autosave (STORY-2.1), consuming migrateState for the
+first-load localStorage migration.

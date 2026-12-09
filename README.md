@@ -88,6 +88,7 @@ Player view is a presentation mode on the same screen. It hides GM-only UI, but 
 ├── src/
 │   ├── main.js             boot, header, tabs, player view, shortcuts
 │   ├── core.js             state schema, sanitisation, storage, utilities
+│   ├── migrations.js       schema-version authority and ordered migrations
 │   ├── map.js              canvas map, pan/zoom, grid, fog, notes, tokens
 │   ├── timers.js           timers, presets, global pause, bulk adjust, chime
 │   ├── timers-logic.js     pure tick, shift, and restart transitions
@@ -107,8 +108,8 @@ The saved file is a single object:
 ```json
 {
   "app": "osr-remote-vtt",
-  "schemaVersion": 1,
-  "savedAt": "2026-11-30T20:00:00.000Z",
+  "schemaVersion": 2,
+  "savedAt": "2026-12-01T19:00:00.000Z",
   "state": {
     "meta": { "name": "White Plume Mountain" },
     "timers": { "paused": false, "items": [] },
@@ -119,12 +120,35 @@ The saved file is a single object:
     },
     "tokens": [],
     "combat": { "items": [], "log": [] },
-    "audio": { "enabled": true, "volume": 0.6 }
+    "audio": { "enabled": true, "volume": 0.6 },
+    "players": [],
+    "dungeonTurn": { "count": 0, "wanderEvery": 2, "restEvery": 6 },
+    "world": {
+      "clock": { "year": 1, "month": 1, "day": 1, "hour": 8, "minute": 0 },
+      "calendarPreset": "standard",
+      "syncWithTimers": true,
+      "weather": { "enabled": false, "biome": "temperate", "condition": "clear" }
+    }
   }
 }
 ```
 
 Timer durations and remaining values are stored as integer seconds. UI conversions use OSR turns (10 minutes) and rounds (10 seconds). Uploaded maps, overlays, and token portraits are embedded as base64 data URLs so a session remains self-contained.
+
+### Schema versions
+
+`schemaVersion` is owned by `src/migrations.js`. Version 2 added the `players`,
+`dungeonTurn`, and `world` containers; later milestones fill them in without
+another version bump unless a field changes meaning.
+
+- A v1 session file or autosave payload is migrated to v2 on load, with a toast
+  telling the GM when a file was upgraded.
+- The current version is always written back; the app never saves as v1 again.
+- Files from a newer app are rejected with a clear message instead of guessed at.
+  A newer autosave payload is first copied to `osr-vtt.autosave.v1.future-vN` so
+  a downgrade cannot silently destroy it.
+- Migrations run in order through a registry, and `tests/migration.test.js`
+  proves each step runs once and preserves data.
 
 ## Testing
 
@@ -147,7 +171,7 @@ network or a real browser profile, and storage tests install a Map-backed
 | `tests/session.test.js` | Snapshot envelope, the corrupt-file rejection matrix, bare-state payloads, and the autosave store including the quota path. |
 | `tests/timers.test.js` | Pure tick, bulk-shift, restart, and panel-summary transitions. |
 | `tests/timers-ui.test.js` | The timer panel driving those transitions through a real `Store` against a fake DOM. |
-| `tests/migration.test.js` | Frozen `schemaVersion` 1 fixtures; version 2 migration assertions arrive with the IndexedDB work. |
+| `tests/migration.test.js` | Frozen v1 fixtures through the v1 -> v2 migration, sequential-chain and rejection tests, and no-downgrade guarantees. |
 
 `tests/fixtures/` holds the frozen session corpus with a documented expected
 result for every file. Read `tests/fixtures/README.md` before changing one;

@@ -1,9 +1,10 @@
 /* Core state model, sanitisation, persistence, and small utilities. */
 
 import { toast } from "./ui.js";
+import { SCHEMA_VERSION, createV2Defaults, migrateState } from "./migrations.js";
 
 export const APP_ID = "osr-remote-vtt";
-export const SCHEMA_VERSION = 1;
+export { SCHEMA_VERSION };
 export const STORAGE_KEY = "osr-vtt.autosave.v1";
 export const TURN_SECONDS = 600;
 export const ROUND_SECONDS = 10;
@@ -169,6 +170,7 @@ export function createDefaultState() {
       enabled: true,
       volume: 0.6,
     },
+    ...createV2Defaults(),
   };
 }
 
@@ -370,6 +372,118 @@ function normalizeLog(raw) {
     .filter((entry) => entry.text);
 }
 
+
+/* --------------------------------------------------------------------------
+   Schema version 2 sections: players, dungeon turn, and world.
+   -------------------------------------------------------------------------- */
+
+const CALENDAR_PRESETS = ["standard", "greyhawk", "custom"];
+const WEATHER_BIOMES = ["temperate", "mountain", "swamp", "arctic", "desert"];
+const WEATHER_CONDITIONS = ["clear", "overcast", "rain", "storm", "fog", "snow", "ash"];
+const WIND_LEVELS = ["calm", "light", "strong", "gale"];
+
+function stringList(value, maxItems = 20, maxLength = 40) {
+  if (!Array.isArray(value)) return [];
+  const out = [];
+  for (const item of value.slice(0, maxItems)) {
+    if (typeof item !== "string") continue;
+    const text = item.trim().slice(0, maxLength);
+    if (text && !out.includes(text)) out.push(text);
+  }
+  return out;
+}
+
+function normalizeInventory(value) {
+  if (!Array.isArray(value)) return [];
+  const out = [];
+  for (const raw of value.slice(0, 100)) {
+    if (typeof raw === "string") {
+      const name = str(raw, "", 120).trim();
+      if (name) out.push({ id: safeId(null, "item"), name, slots: 1, description: "", qty: 1 });
+      continue;
+    }
+    if (!isObject(raw)) continue;
+    const name = str(raw.name, "", 120).trim();
+    if (!name) continue;
+    out.push({
+      id: safeId(raw.id, "item"),
+      name,
+      slots: num(raw.slots, 1, 0, 100),
+      description: str(raw.description, "", 2000),
+      qty: int(raw.qty, 1, 1, 999),
+    });
+  }
+  return out;
+}
+
+function normalizeSpellSlots(value) {
+  const out = {};
+  if (!isObject(value)) return out;
+  for (let level = 1; level <= 9; level += 1) {
+    const key = String(level);
+    if (value[key] === undefined) continue;
+    out[key] = int(value[key], 0, 0, 99);
+  }
+  return out;
+}
+
+function normalizePlayer(raw) {
+  if (!isObject(raw)) return null;
+  const hp = isObject(raw.hp) ? raw.hp : {};
+  const max = int(hp.max, 10, 1, 100_000);
+  return {
+    id: safeId(raw.id, "player"),
+    name: str(raw.name, "Adventurer", 120).trim() || "Adventurer",
+    tokenId: typeof raw.tokenId === "string" && /^[A-Za-z0-9_-]{1,96}$/.test(raw.tokenId) ? raw.tokenId : null,
+    hp: { current: int(hp.current, max, 0, max), max },
+    ac: str(raw.ac, "", 24).trim(),
+    statusEffects: stringList(raw.statusEffects),
+    inventory: normalizeInventory(raw.inventory),
+    spellSlots: normalizeSpellSlots(raw.spellSlots),
+  };
+}
+
+function normalizeDungeonTurn(raw) {
+  if (!isObject(raw)) return { count: 0, wanderEvery: 2, restEvery: 6 };
+  return {
+    count: int(raw.count, 0, 0, 1_000_000),
+    wanderEvery: int(raw.wanderEvery, 2, 1, 100),
+    restEvery: int(raw.restEvery, 6, 1, 100),
+  };
+}
+
+function normalizeWeather(raw) {
+  const base = createV2Defaults().world.weather;
+  if (!isObject(raw)) return base;
+  return {
+    enabled: bool(raw.enabled, false),
+    biome: WEATHER_BIOMES.includes(raw.biome) ? raw.biome : "temperate",
+    condition: WEATHER_CONDITIONS.includes(raw.condition) ? raw.condition : "clear",
+    intensity: num(raw.intensity, base.intensity, 0, 3),
+    wind: WIND_LEVELS.includes(raw.wind) ? raw.wind : "calm",
+    mechanicalNote: str(raw.mechanicalNote, "", 200),
+    showCanvasEffect: bool(raw.showCanvasEffect, false),
+  };
+}
+
+function normalizeWorld(raw) {
+  const base = createV2Defaults().world;
+  if (!isObject(raw)) return base;
+  const clock = isObject(raw.clock) ? raw.clock : {};
+  return {
+    clock: {
+      year: int(clock.year, base.clock.year, 1, 100_000),
+      month: int(clock.month, base.clock.month, 1, 12),
+      day: int(clock.day, base.clock.day, 1, 31),
+      hour: int(clock.hour, base.clock.hour, 0, 23),
+      minute: int(clock.minute, base.clock.minute, 0, 59),
+    },
+    calendarPreset: CALENDAR_PRESETS.includes(raw.calendarPreset) ? raw.calendarPreset : "standard",
+    syncWithTimers: bool(raw.syncWithTimers, true),
+    weather: normalizeWeather(raw.weather),
+  };
+}
+
 export function normalizeState(raw) {
   const base = createDefaultState();
   if (!isObject(raw)) return base;
@@ -485,6 +599,16 @@ export function normalizeState(raw) {
     base.audio.volume = num(raw.audio.volume, 0.6, 0, 1);
   }
 
+  if (Array.isArray(raw.players)) {
+    const linkedTokens = new Set(base.tokens.map((token) => token.id));
+    base.players = raw.players.map(normalizePlayer).filter(Boolean).slice(0, 50);
+    for (const player of base.players) {
+      if (player.tokenId && !linkedTokens.has(player.tokenId)) player.tokenId = null;
+    }
+  }
+  base.dungeonTurn = normalizeDungeonTurn(raw.dungeonTurn);
+  base.world = normalizeWorld(raw.world);
+
   base.schemaVersion = SCHEMA_VERSION;
   return base;
 }
@@ -574,8 +698,17 @@ export class Store {
       if (!raw) return null;
       const parsed = JSON.parse(raw);
       if (!isObject(parsed)) return null;
-      if (parsed.schemaVersion !== SCHEMA_VERSION) return null;
-      return normalizeState(parsed);
+      if (Number.isInteger(parsed.schemaVersion) && parsed.schemaVersion > SCHEMA_VERSION) {
+        // A newer app wrote this payload. Keep a copy before the current app
+        // ever autosaves over the original key.
+        try {
+          localStorage.setItem(`${STORAGE_KEY}.future-v${parsed.schemaVersion}`, raw);
+        } catch { /* best effort */ }
+        console.warn(`[OSR VTT] autosave uses schema v${parsed.schemaVersion}; backed it up and skipped restore`);
+        return null;
+      }
+      const { state } = migrateState(parsed);
+      return normalizeState(state);
     } catch (error) {
       console.warn("[OSR VTT] could not restore autosave", error);
       return null;
