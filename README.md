@@ -42,6 +42,7 @@ ES modules must be served over `http://` (not opened as a `file://` URL). For a 
 | **Dungeon turns** (FEAT-11) | A persistent Turn counter with **Advance 1 turn** (+10 minutes on every timer), a wandering-monster reminder every 2 turns, a mandatory-rest reminder every 6, and optional exhaustion tracking. Turn count and exhaustion save, export, and appear in the player window. |
 | **Ruler & AoE templates** (FEAT-12) | A Ruler tool (`R`) measures a drag in grid squares and feet with Distance, Sphere, Cone, and Line templates. Measurement is zoom-independent, never touches map state, clears with `Esc` or a tool switch, and is GM-only. |
 | **Party & encumbrance** (FEAT-13) | A Party tab tracks each character's HP bar, AC, conditions, and OSR slot encumbrance (used / max). Players link to P-badge tokens, and HP and conditions stay in sync across the party tab, the map token, and the combat tracker. |
+| **Command bar** (FEAT-14) | A collapsible CLI with an **Acting As** selector resolves `examine`, `pickup`, `drop`, `combine`, `cast`, and `use` against nearby pins/tokens and the selected character's pack. It enforces takeable items, recipes, spell slots, and light-source timers, and logs every action to a persisted dock. |
 
 Everything is also autosaved to this browser's IndexedDB. Save a JSON file before clearing site data or moving to another browser.
 
@@ -67,6 +68,8 @@ Everything is also autosaved to this browser's IndexedDB. Save a JSON file befor
 6. Hover tokens to read or copy handouts. Pin the card if you need to keep it on screen.
 7. Use the Combat tab to roll initiative, track rounds, and damage monsters. Link a combatant to a token to keep the map in sync.
 8. Click **Save** to download a `.json` snapshot. The next session can be restored with **Load**, or by dropping the file onto the window.
+
+The command bar at the bottom of the screen resolves table actions for the character chosen in **Acting as**: `examine torch`, `pickup sword`, `drop rope`, `combine pole with hook`, `cast light`, or `use key on door`. Every attempt, successful or not, is written to the log dock beneath the input.
 
 ### A note on player view
 
@@ -106,6 +109,7 @@ If the GM window closes, a player window keeps showing the last snapshot it rece
 │   ├── turn-tracker.js     pure dungeon-turn procedure and reminders
 │   ├── ruler.js            pure ruler and AoE template geometry
 │   ├── players.js          player records, encumbrance, and the Party panel
+│   ├── commands.js         command parser, item verbs, and the CLI panel
 │   ├── tokens.js           token list and inspector
 │   ├── combat.js           initiative, HP, turn order, token sync
 │   ├── notes.js            pinned-note panel
@@ -212,6 +216,7 @@ network or a real browser profile, and storage tests install a Map-backed
 | `tests/turn-tracker.test.js` | Turn reminder intervals, exhaustion clamping, the one-turn advance, expiries, and persistence through export. |
 | `tests/ruler.test.js` | Distance and square/foot conversion, zoom independence, sphere/cone/line geometry, and label formatting. |
 | `tests/players.test.js` | Slot encumbrance thresholds, player management, conditions, inventory, token/combat HP and condition sync, and export round-trips. |
+| `tests/commands.test.js` | Verb parsing and aliases, target suggestions, all six handlers, recipes, spell slots and timers, logging, and export round-trips. |
 
 `tests/fixtures/` holds the frozen session corpus with a documented expected
 result for every file. Read `tests/fixtures/README.md` before changing one;

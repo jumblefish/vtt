@@ -132,7 +132,10 @@ export function removeCondition(state, id, condition) {
   return changed;
 }
 
-export function addInventoryItem(state, id, { name, slots = 1, qty = 1, description = "" } = {}) {
+export function addInventoryItem(state, id, {
+  name, slots = 1, qty = 1, description = "",
+  itemId = null, onUseEffect = null, combinesWith = [],
+} = {}) {
   const player = state.players.find((candidate) => candidate.id === id);
   const itemName = String(name ?? "").trim().slice(0, 120);
   if (!player || !itemName) return null;
@@ -143,6 +146,11 @@ export function addInventoryItem(state, id, { name, slots = 1, qty = 1, descript
     slots: Math.round(clamp(Number(slots) || 0, 0, 100) * 10) / 10,
     qty: clamp(Math.round(Number(qty) || 1), 1, 999),
     description: String(description ?? "").slice(0, 2000),
+    itemId: typeof itemId === "string" && /^[A-Za-z0-9_-]{1,64}$/.test(itemId) ? itemId : null,
+    onUseEffect: ["light", "unlock", "consume"].includes(onUseEffect) ? onUseEffect : null,
+    combinesWith: Array.isArray(combinesWith)
+      ? combinesWith.filter((entry) => typeof entry === "string").slice(0, 10)
+      : [],
   };
   player.inventory.push(item);
   return item;

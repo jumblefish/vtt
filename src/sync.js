@@ -66,6 +66,7 @@ export function projectPlayerState(state) {
     combat: { ...state.combat, items: combatItems, log },
     audio: { enabled: false, volume: 0 },
     players,
+    commands: deepClone(state.commands),
     dungeonTurn: { ...state.dungeonTurn },
     world: {
       ...deepClone(state.world),

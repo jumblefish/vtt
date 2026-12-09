@@ -10,6 +10,7 @@ export const STORAGE_KEY = "osr-vtt.autosave.v1";
 export const TURN_SECONDS = 600;
 export const MAX_EXHAUSTION = 9;
 export const DEFAULT_MAX_SLOTS = 10;
+export const ITEM_EFFECTS = ["light", "unlock", "consume"];
 export const ROUND_SECONDS = 10;
 
 export const SIDE_LABELS = { party: "Party", monster: "Monsters" };
@@ -173,6 +174,7 @@ export function createDefaultState() {
       enabled: true,
       volume: 0.6,
     },
+    commands: { log: [] },
     ...createV2Defaults(),
   };
 }
@@ -290,6 +292,24 @@ function normalizeFogOp(raw) {
   return null;
 }
 
+function normalizeItemMetadata(raw) {
+  if (!isObject(raw)) return null;
+  const itemIdRaw = typeof raw.itemId === "string" ? raw.itemId : typeof raw.id === "string" ? raw.id : "";
+  const itemId = /^[A-Za-z0-9_-]{1,64}$/.test(itemIdRaw) ? itemIdRaw : null;
+  const name = str(raw.name, "", 120).trim();
+  if (!itemId && !name) return null;
+  return {
+    itemId,
+    name: name || "Item",
+    description: str(raw.description, "", 4000),
+    isTakeable: bool(raw.isTakeable, false),
+    combinesWith: stringList(raw.combinesWith, 10, 64),
+    onUseEffect: ITEM_EFFECTS.includes(raw.onUseEffect) ? raw.onUseEffect : null,
+    slots: num(raw.slots, 1, 0, 100),
+    unlocked: bool(raw.unlocked, false),
+  };
+}
+
 function normalizeNote(raw) {
   if (!isObject(raw)) return null;
   const p = point(raw);
@@ -302,6 +322,7 @@ function normalizeNote(raw) {
     y: p.y,
     text,
     showToPlayers: bool(raw.showToPlayers, false),
+    item: normalizeItemMetadata(raw.item),
     createdAt: isoDate(raw.createdAt),
   };
 }
@@ -328,6 +349,7 @@ function normalizeToken(raw) {
     hidden: bool(raw.hidden, false),
     description: str(raw.description, "", 12_000),
     statusEffects: stringList(raw.statusEffects),
+    item: normalizeItemMetadata(raw.item),
     image: dataUrl(raw.image),
     color: /^#[0-9a-f]{6}$/i.test(raw.color) ? raw.color : type === "monster" ? "#c8544b" : "#6fa8ff",
     maxHp,
@@ -362,6 +384,21 @@ function normalizeCombatant(raw) {
     defeated: maxHp !== null && hp !== null && hp <= 0,
     createdAt: isoDate(raw.createdAt),
   };
+}
+
+function normalizeCommandLog(raw) {
+  if (!Array.isArray(raw)) return [];
+  return raw
+    .filter(isObject)
+    .slice(-100)
+    .map((entry) => ({
+      id: safeId(entry.id, "cmd"),
+      text: str(entry.text, "", 1000),
+      actor: str(entry.actor, "GM", 120),
+      ok: bool(entry.ok, true),
+      at: isoDate(entry.at),
+    }))
+    .filter((entry) => entry.text);
 }
 
 function normalizeLog(raw) {
@@ -404,7 +441,12 @@ function normalizeInventory(value) {
   for (const raw of value.slice(0, 100)) {
     if (typeof raw === "string") {
       const name = str(raw, "", 120).trim();
-      if (name) out.push({ id: safeId(null, "item"), name, slots: 1, description: "", qty: 1 });
+      if (name) {
+        out.push({
+          id: safeId(null, "item"), name, slots: 1, description: "", qty: 1,
+          itemId: null, onUseEffect: null, combinesWith: [],
+        });
+      }
       continue;
     }
     if (!isObject(raw)) continue;
@@ -416,6 +458,9 @@ function normalizeInventory(value) {
       slots: num(raw.slots, 1, 0, 100),
       description: str(raw.description, "", 2000),
       qty: int(raw.qty, 1, 1, 999),
+      itemId: typeof raw.itemId === "string" && /^[A-Za-z0-9_-]{1,64}$/.test(raw.itemId) ? raw.itemId : null,
+      onUseEffect: ITEM_EFFECTS.includes(raw.onUseEffect) ? raw.onUseEffect : null,
+      combinesWith: stringList(raw.combinesWith, 10, 64),
     });
   }
   return out;
@@ -615,6 +660,7 @@ export function normalizeState(raw) {
   }
   base.dungeonTurn = normalizeDungeonTurn(raw.dungeonTurn);
   base.world = normalizeWorld(raw.world);
+  if (isObject(raw.commands)) base.commands.log = normalizeCommandLog(raw.commands.log);
 
   base.schemaVersion = SCHEMA_VERSION;
   return base;

@@ -10,6 +10,7 @@ import { AudioEngine } from "./audio.js";
 import { CombatUI } from "./combat.js";
 import { MapView } from "./map.js";
 import { NotesUI } from "./notes.js";
+import { CommandsUI } from "./commands.js";
 import { PlayersUI } from "./players.js";
 import { initSessionUI, parseSessionJson, saveSession } from "./session.js";
 import { TimersUI } from "./timers.js";
@@ -33,6 +34,7 @@ async function boot() {
   const notesUI = new NotesUI(store, mapView);
   const combatUI = new CombatUI(store, mapView);
   const playersUI = new PlayersUI(store);
+  const commandsUI = new CommandsUI(store);
   const sessionUI = initSessionUI(store, { readOnly: playerWindow });
 
   const sessionName = document.getElementById("session-name");
@@ -365,6 +367,7 @@ async function boot() {
     tokens: tokensUI,
     combat: combatUI,
     players: playersUI,
+    commands: commandsUI,
     notes: notesUI,
     audio,
     session: sessionUI,

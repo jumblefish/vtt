@@ -235,6 +235,22 @@
   <input id="file-map" type="file" accept="image/*" class="visually-hidden" />
   <input id="file-overlay" type="file" accept="image/*" class="visually-hidden" />
 
+  <section id="command-bar" class="command-bar gm-only" aria-label="Interactive command bar">
+    <button id="command-toggle" class="command-toggle" type="button" aria-expanded="true">▾ Commands</button>
+    <div class="command-body">
+      <form id="command-form" class="command-form" autocomplete="off">
+        <label class="command-acting">
+          <span>Acting as</span>
+          <select id="command-acting" aria-label="Acting as"></select>
+        </label>
+        <input id="command-input" class="input command-input" list="command-suggestions" placeholder="examine torch · pickup sword · drop rope · combine pole with hook · cast light · use key on door" aria-label="Command" />
+        <datalist id="command-suggestions"></datalist>
+        <button class="btn btn-primary command-run" type="submit">Run</button>
+      </form>
+      <ol id="command-log" class="command-log" aria-live="polite"></ol>
+    </div>
+  </section>
+
   <div id="toast-stack" class="toast-stack" role="status" aria-live="polite"></div>
 
   <script type="module" src="src/main.js"></script>

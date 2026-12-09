@@ -468,7 +468,7 @@ Dependencies: Milestone 1 harness, Milestone 3 autosave (a player window disable
 MILESTONE 6 - DUNGEON TOOLS AND PLAYER/COMMAND FOUNDATIONS
 
 Priority: P1
-Status: IN_PROGRESS - step 1 (STORY-1.2, dungeon turn tracker) complete on 2026-12-09; steps 2-4 remain
+Status: COMPLETE - all four steps shipped on 2026-12-09 (turn tracker, ruler and AoE, player status and encumbrance, command bar)
 
 Scope: STORY-1.2 (exploration turn tracker), STORY-1.3 (ruler and AoE templates), STORY-5.1 (player records and OSR encumbrance), STORY-5.2 (interactive command bar).
 
@@ -614,8 +614,61 @@ Linking is manual (token select); no automatic name matching.
 
 STEP 4 - INTERACTIVE COMMAND BAR (STORY-5.2)
 
-Status: NOT_STARTED
-Depends on step 3 and on the token/pin metadata schema.
+Status: COMPLETE - shipped and verified in a browser on 2026-12-09 (section 14)
+Primary Files: src/commands.js, src/core.js, src/players.js, src/sync.js, index.html, src/main.js, styles.css, tests/commands.test.js, README.md
+
+Objective: let the table resolve exploration interactions from a text command line, with structured items on the map, OSR inventory effects, and a persisted log.
+
+Design as implemented
+
+Interactive metadata: tokens, notes, and inventory entries can carry an item object { itemId, name, description, isTakeable, combinesWith, onUseEffect, slots, unlocked }. It is normalised defensively, defaults to null/empty, and needs no schema bump; the v2 state also gains commands: { log: [] } with a 100-entry cap.
+Parser: the six verbs with aliases (x/look/inspect/check, get/take/grab, put/discard, craft/mix, invoke, apply), case-insensitive, leading "the" stripped, and "combine A with/+/and B" and "use A on B" split into targets.
+Handlers:
+- examine searches the pack first, then visible nearby pins and tokens (6 squares), and respects GM-only pins.
+- pickup requires isTakeable, moves the item into the pack with its metadata and slot cost, and removes the pin/token (unlinking combatants and players from a removed token).
+- drop consumes one from the pack and spawns a takeable, player-visible pin at the acting token's position.
+- combine matches the recipe table (pole/hook or rope/hook -> grappling hook), validates combinesWith metadata, and consumes both inputs.
+- cast uses the spell table (Light 60m, Detect Magic 10m, Sleep, Shield, Magic Missile), decrements the level slot, and starts the matching timer.
+- use handles light sources (torch 60m, lantern 240m, candle 30m, consuming them), unlock tools against a target pin, and generic consumables.
+Acting As selects the character context; with GM selected, inventory verbs refuse and examine sees everything. Every attempt is logged with actor, time, and ok/error state.
+The CLI is a collapsible fixed dock with an input, target datalist suggestions (pack, nearby objects, or spells for cast), an Acting As selector, and a scrollable log. It is GM-only, so a player window never shows it; the command log is included in the player projection so the table can see actions once the UI decides to surface it.
+
+Tasks
+
+T5.2.1: Define interactive metadata for map pins and tokens - done (also on inventory entries).
+T5.2.2: Implement the command parser - done.
+T5.2.3: Implement command aliases - done.
+T5.2.4: Implement target autocomplete - done.
+T5.2.5-T5.2.10: examine, pickup, drop, combine, cast, use - done.
+T5.2.11: Add inventory mutation helpers - done (players.js used by handlers).
+T5.2.12: Integrate spell and item timers - done.
+T5.2.13: Implement action logging - done (persisted, capped, actor and outcome).
+T5.2.14: Add a collapsible CLI bar and log dock - done.
+T5.2.15: Implement the Acting As selector - done.
+T5.2.16: Add parser, handler, and inventory tests - done (22 command tests).
+
+Acceptance Criteria
+
+Commands support all six specified verbs - yes.
+Examine searches nearby visible objects and inventory - yes; GM-only pins and out-of-range objects are excluded.
+Pickup respects isTakeable - yes; rejected items change nothing.
+Drop spawns items at the acting player's position - yes, as a takeable pin at the linked token.
+Combine validates crafting rules - yes (recipe table plus combinesWith metadata).
+Cast consumes spell slots and starts applicable timers - yes.
+Use handles consumables and target effects - yes (light sources, unlock, consume).
+Actions are logged - yes, persisted with actor/outcome and capped.
+Acting As determines the character context - yes; GM context refuses inventory verbs.
+
+Progress
+
+Done: STORY-5.2 in full. 215 tests, 215 pass (22 new command tests). Browser run 20/20: autocomplete suggests Torch; examine reads it; pickup moves it into the pack; use starts a 60-minute light timer and consumes it; cast consumes a slot and starts Light; combine crafts a grappling hook from pole and hook; drop spawns a takeable pin at the token; use unlocks a door pin; GM context refuses pickup; the dock collapses and restores; 8 log entries survive reload and render; door unlock persists; the player window hides the CLI and still receives the log state; no console errors. Screenshot reviewed.
+No new dependency.
+
+Known limitations
+
+Recipe and spell tables are fixed defaults in src/commands.js; there is no in-app editor yet.
+Interactive metadata is authored through session data; there is no pin/token inspector field for marking an object takeable yet.
+Nearby means six grid squares from the linked token; a player without a token sees everything within the GM's full view.
 
 AI Agent Implementation & Task Tracking Plan
 OSR Virtual Tabletop (VTT)
@@ -920,7 +973,7 @@ Dependencies: Storage architecture and session validation.
 STORY-5.2: Interactive Text-Adventure Command Bar
 
 Priority: P1
-Status: NOT_STARTED
+Status: COMPLETE
 Primary Files: src/commands.js, src/core.js, src/timers.js, index.html
 
 Tasks
@@ -1064,10 +1117,10 @@ EPIC-01 Gameplay & Table UX	4	3/4	IN_PROGRESS
 EPIC-02 Storage & Performance	2	2/2	COMPLETE
 EPIC-03 Repository & Developer Polish	4	2/4	IN_PROGRESS
 EPIC-04 PDF Export & Import	2	0/2	NOT_STARTED
-EPIC-05 Players & Commands	2	1/2	IN_PROGRESS
+EPIC-05 Players & Commands	2	2/2	COMPLETE
 EPIC-06 Discord Integration	2	0/2	NOT_STARTED
 EPIC-07 World Clock & Weather	2	0/2	NOT_STARTED
-TOTAL	18	8/18	IN_PROGRESS
+TOTAL	18	9/18	IN_PROGRESS
 
 14. Agent Execution Log
 
@@ -1755,3 +1808,71 @@ dependency was added.
 Next Tasks:
 
 Milestone 6 step 4: interactive text-adventure command bar (STORY-5.2).
+
+--------------------------------------------------------------------------
+Implementation Log Entry 12
+--------------------------------------------------------------------------
+
+Date: 2026-12-09
+Epic: EPIC-05
+Story: STORY-5.2
+Task IDs: T5.2.1-T5.2.16
+Status: COMPLETE
+
+Files Modified:
+
+src/commands.js (new)
+src/core.js
+src/players.js
+src/sync.js
+index.html
+src/main.js
+styles.css
+tests/commands.test.js (new)
+README.md
+project-tasks-foundation.md
+
+Implementation Summary:
+
+Added the interactive text-adventure command bar. Tokens, notes, and inventory
+items can now carry interactive metadata (itemId, name, description,
+isTakeable, combinesWith, onUseEffect, slots, unlocked), normalised defensively
+without a schema bump. The v2 state gains commands.log, capped at 100 entries
+and included in the player projection.
+
+src/commands.js implements a six-verb parser with aliases and target splitting
+("combine A with/+/and B", "use A on B"), target autocomplete from the pack,
+nearby pins/tokens, or the spell table, and handlers for examine, pickup, drop,
+combine, cast, and use. Pickup enforces isTakeable and removes the map object
+(unlinking combatants and players from a removed token). Drop spawns a takeable,
+player-visible pin at the acting token. Combine uses the recipe table plus
+combinesWith metadata. Cast consumes a spell slot and starts the matching
+timer. Use handles light sources, unlock keys against a target pin, and
+consumables. Every attempt is logged with actor, outcome, and time.
+
+The collapsible CLI dock sits at the bottom of the screen with an Acting As
+selector, an input with a datalist, and a scrollable log. It is GM-only, so a
+launched player window hides it while still receiving the log state.
+
+Tests Executed:
+
+node --test - 215 tests, 215 pass, 0 fail (22 new command tests).
+Playwright + Chromium smoke - 20/20: autocomplete suggests Torch; examine reads
+"A burning brand"; pickup moves it into the pack; use starts a 60-minute timer
+and consumes it; cast consumes a slot and starts Light; combine crafts a
+grappling hook; drop spawns a takeable pin at the token; use unlocks a door pin;
+GM context refuses pickup; the dock collapses and restores; eight log entries
+survive reload and render; door state persists; the player window hides the CLI
+and still receives the log; no console errors. Screenshot reviewed.
+
+Issues / Blockers:
+
+None. Known limitations: recipe and spell tables are fixed defaults; there is no
+in-app editor for interactive item metadata yet; "nearby" is six grid squares
+from the linked token. The browser harness was deleted and no dependency was
+added.
+
+Next Tasks:
+
+The foundation track (Milestones 1-6) is complete. Next is the feature-expansion
+track, starting with Milestone 7: persistent world clock and biome weather.
