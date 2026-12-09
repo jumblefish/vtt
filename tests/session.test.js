@@ -6,8 +6,6 @@ import assert from "node:assert/strict";
 import {
   APP_ID,
   SCHEMA_VERSION,
-  STORAGE_KEY,
-  Store,
   createDefaultState,
   normalizeState,
 } from "../src/core.js";
@@ -16,8 +14,6 @@ import {
   parseSessionJson,
 } from "../src/session.js";
 import { readFixture, readFixtureText } from "./helpers/fixtures.js";
-import { installMemoryStorage } from "./helpers/memory-storage.js";
-import { installDocumentShim } from "./helpers/dom-shim.js";
 
 function parseFixture(name) {
   return parseSessionJson(readFixtureText(name));
@@ -212,103 +208,4 @@ test("valid files never throw", () => {
   ]) {
     assert.doesNotThrow(() => parseFixture(name), `${name} should load`);
   }
-});
-
-/* --------------------------------------------------------------------------
-   Autosave store (localStorage seam)
-   -------------------------------------------------------------------------- */
-
-test("saveNow writes the bare state under the autosave key", (t) => {
-  const storage = installMemoryStorage(t);
-  const store = new Store(readFixture("autosave-v1.json"));
-
-  assert.equal(store.saveNow(), true);
-  const raw = storage.getItem(STORAGE_KEY);
-  assert.ok(raw, "autosave key should be written");
-
-  const payload = JSON.parse(raw);
-  assert.equal(payload.schemaVersion, 2);
-  assert.equal("app" in payload, false, "autosave stores bare state, not an envelope");
-  assert.equal(payload.meta.name, "Session 4 — The Boiling Lake");
-});
-
-test("loadAutosave restores the saved state", (t) => {
-  const storage = installMemoryStorage(t);
-  const original = new Store(readFixture("autosave-v1.json"));
-  assert.equal(original.saveNow(), true);
-
-  const restored = Store.loadAutosave();
-  assert.ok(restored);
-  assert.equal(restored.meta.name, "Session 4 — The Boiling Lake");
-  assert.equal(restored.timers.items.length, 3);
-  assert.deepEqual(restored, normalizeState(JSON.parse(storage.getItem(STORAGE_KEY))));
-});
-
-test("loadAutosave migrates a v1 payload to v2", (t) => {
-  const storage = installMemoryStorage(t);
-  storage.setItem(STORAGE_KEY, readFixtureText("autosave-v1.json"));
-
-  const restored = Store.loadAutosave();
-  assert.ok(restored);
-  assert.equal(restored.schemaVersion, 2);
-  assert.equal(restored.timers.items.length, 3);
-  assert.deepEqual(restored.players, []);
-  assert.equal(restored.world.clock.hour, 8);
-});
-
-test("loadAutosave returns null when nothing is stored", (t) => {
-  installMemoryStorage(t);
-  assert.equal(Store.loadAutosave(), null);
-});
-
-test("loadAutosave ignores corrupt or future payloads", (t) => {
-  const storage = installMemoryStorage(t);
-  storage.setItem(STORAGE_KEY, "{not json");
-  assert.equal(Store.loadAutosave(), null);
-
-  storage.setItem(STORAGE_KEY, JSON.stringify({ schemaVersion: 3, meta: { name: "future" } }));
-  assert.equal(Store.loadAutosave(), null, "a newer payload is not restored");
-  assert.ok(
-    storage.getItem(`${STORAGE_KEY}.future-v3`),
-    "the newer payload is copied aside before it can be overwritten",
-  );
-
-  storage.setItem(STORAGE_KEY, JSON.stringify(["array"]));
-  assert.equal(Store.loadAutosave(), null);
-});
-
-test("a quota error disables autosave instead of throwing", (t) => {
-  installDocumentShim(t);
-  installMemoryStorage(t, { failOnSetItem: true });
-  const store = new Store(createDefaultState());
-
-  assert.equal(store.saveNow(), false);
-  assert.equal(store.autosaveDisabled, true);
-  assert.equal(store.quotaWarned, true);
-  assert.equal(store.saveNow(), false, "further saves are skipped once disabled");
-});
-
-test("clearAutosave removes the stored snapshot", (t) => {
-  const storage = installMemoryStorage(t);
-  const store = new Store(createDefaultState());
-  store.saveNow();
-  assert.ok(storage.getItem(STORAGE_KEY));
-
-  store.clearAutosave();
-  assert.equal(storage.getItem(STORAGE_KEY), null);
-});
-
-test("replaceState normalises and notifies listeners", (t) => {
-  installMemoryStorage(t);
-  installDocumentShim(t);
-  const store = new Store(createDefaultState());
-  const events = [];
-  for (const event of ["replaced", "timers", "map", "tokens", "combat", "notes", "audio"]) {
-    store.on(event, () => events.push(event));
-  }
-
-  store.replaceState(readFixture("session-v1-full.json").state);
-  assert.equal(store.state.meta.name, "Session 4 — The Boiling Lake");
-  store.clearAutosave();
-  assert.deepEqual(events, ["replaced", "timers", "map", "tokens", "combat", "notes", "audio"]);
 });

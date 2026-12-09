@@ -39,7 +39,7 @@ ES modules must be served over `http://` (not opened as a `file://` URL). For a 
 | **Combat tracker** (FEAT-08) | OSR-style side initiative (1d6 per side) or individual initiative (1d20 + modifier). Round/turn tracking, next/previous, reset, quick ±1/±5 damage/heal plus custom damage/heal, HP bars, defeated styling, and optional HP/defeated sync to linked map tokens. |
 | **Save & load** (FEAT-09) | Download the entire table as one versioned JSON snapshot: timers, map source/data, overlays, fog paths, notes, tokens with embedded portraits, combat, and audio settings. Loading validates the schema version, rejects corrupt files with a clear error, and hydrates the whole app. |
 
-Everything is also autosaved to this browser's `localStorage`. Save a JSON file before clearing site data or moving to another browser.
+Everything is also autosaved to this browser's IndexedDB. Save a JSON file before clearing site data or moving to another browser.
 
 ### Extras
 
@@ -89,6 +89,7 @@ Player view is a presentation mode on the same screen. It hides GM-only UI, but 
 │   ├── main.js             boot, header, tabs, player view, shortcuts
 │   ├── core.js             state schema, sanitisation, storage, utilities
 │   ├── migrations.js       schema-version authority and ordered migrations
+│   ├── storage.js          native IndexedDB autosave backend
 │   ├── map.js              canvas map, pan/zoom, grid, fog, notes, tokens
 │   ├── timers.js           timers, presets, global pause, bulk adjust, chime
 │   ├── timers-logic.js     pure tick, shift, and restart transitions
@@ -150,6 +151,26 @@ another version bump unless a field changes meaning.
 - Migrations run in order through a registry, and `tests/migration.test.js`
   proves each step runs once and preserves data.
 
+### Autosave persistence
+
+The active session autosaves to IndexedDB (database `osr-vtt`, object store
+`sessions`) using native browser APIs: no library, no server, and no 5 MB
+ceiling. Saves are debounced and serialised, and the newest save is restored on
+load.
+
+- **First load after upgrading:** a session still in the old
+  `localStorage` key is migrated into IndexedDB, read back and verified, and
+  only then removed from `localStorage`. If the write or the read-back fails,
+  the legacy copy is kept.
+- **Downgrade safety:** an autosave written by a newer app version is copied to
+  a `future-vN` record (or `localStorage` key) and skipped, never overwritten.
+- **Failures:** a quota error turns autosave off with a warning; a transient
+  transaction error is logged, the connection is recycled, and the next save
+  retries. The in-memory session is untouched either way, and **Save** always
+  downloads a copy.
+- **Unreadable IndexedDB:** if the database cannot be read, the app still opens
+  a legacy `localStorage` session rather than starting blank.
+
 ## Testing
 
 The state, session, and timer logic has an automated suite built on Node's
@@ -172,6 +193,7 @@ network or a real browser profile, and storage tests install a Map-backed
 | `tests/timers.test.js` | Pure tick, bulk-shift, restart, and panel-summary transitions. |
 | `tests/timers-ui.test.js` | The timer panel driving those transitions through a real `Store` against a fake DOM. |
 | `tests/migration.test.js` | Frozen v1 fixtures through the v1 -> v2 migration, sequential-chain and rejection tests, and no-downgrade guarantees. |
+| `tests/storage.test.js` | Autosave records and serialised writes, restore and v1 -> v2 record migration, verified legacy migration, quota/transient failures, and a 50 MB+ session round-trip. |
 
 `tests/fixtures/` holds the frozen session corpus with a documented expected
 result for every file. Read `tests/fixtures/README.md` before changing one;
@@ -181,7 +203,7 @@ fixtures are never edited to make a test pass.
 
 - Built and tested in Chromium. The app uses standard Canvas 2D, Web Audio, `<dialog>`, ResizeObserver, and the Clipboard API, all supported by current Chrome/Edge, Firefox, and Safari.
 - **Copy Image** requires a secure context (`http://localhost` counts) and browser support for image clipboard writes. If it is unavailable, the app copies the image data URL instead and tells you.
-- Large map uploads can exceed `localStorage` quota. The app warns you and keeps working; use **Save** to download the session file.
+- Autosave uses IndexedDB, so large map uploads no longer hit the old ~5 MB `localStorage` limit. Browser storage is still finite; if it does fill up, the app warns you and keeps working, and **Save** downloads the session file.
 - Everything is offline-capable once loaded. There are no trackers, external fonts, or network requests to third parties.
 
 ## Origin

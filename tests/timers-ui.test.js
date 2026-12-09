@@ -8,7 +8,7 @@ import assert from "node:assert/strict";
 
 import { Store, createDefaultState } from "../src/core.js";
 import { TimersUI } from "../src/timers.js";
-import { installMemoryStorage } from "./helpers/memory-storage.js";
+import { createMemoryBackend } from "./helpers/memory-backend.js";
 
 function fakePanel() {
   return {
@@ -58,10 +58,9 @@ function timerState(overrides = {}) {
 }
 
 function setup(t, state) {
-  installMemoryStorage(t);
   installFakeDocument(t);
   const audio = { calls: 0, playExpiry() { this.calls += 1; return "played"; } };
-  const store = new Store(state);
+  const store = new Store(state, { backend: createMemoryBackend() });
   const ui = new TimersUI(store, audio);
   t.after(() => {
     clearInterval(ui.timer);

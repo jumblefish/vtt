@@ -197,7 +197,7 @@ Known issues carried forward (recorded during STORY-3.0)
 
 Recorded for visibility only; none may be fixed inside M1.
 
-The quota branch of Store.saveNow() throws when `document` is unavailable, because toast() runs inside the catch block.
+The quota branch of Store.saveNow() threw when `document` was unavailable, because toast() ran inside the catch block (resolved in Milestone 3: save failures use a DOM-safe notifier).
 normalizeTimer() allows remainingSec up to 315,360,000 seconds (roughly ten years) while durationSec is capped at 31,536,000, so an imported timer can start over-long.
 parseSessionJson() rejected any schemaVersion below 1 and any version above the current one, with no migration pipeline (resolved in Milestone 2).
 applyShift() does not cap remainingSec at durationSec, so a large forward shift leaves a timer with more time than its nominal duration (pinned by a test, not fixed).
@@ -279,6 +279,66 @@ Step 3: Implement the 1 -> 2 migration and wire parseSessionPayload() and Store.
 Step 4: Update the affected core/session tests and add tests/migrations.test.js.
 Step 5: Retarget the newer-version fixture to v3 and add the v2 fixture.
 Step 6: Document the policy in README and verify in a browser.
+
+MILESTONE 3 - INDEXEDDB AUTOSAVE
+
+Priority: P0
+Status: COMPLETE - IndexedDB persistence shipped and verified in a browser on 2026-12-09 (section 14)
+Primary Files: src/storage.js, src/core.js, src/session.js, src/main.js, tests/storage.test.js, README.md, project-tasks-foundation.md
+
+Objective: move active-session persistence from localStorage to native IndexedDB so large sessions autosave without the ~5 MB quota, while existing sessions migrate exactly once, after verification.
+
+Scope boundaries
+
+Storage only: the session file format, export/import, and schema migrations are unchanged.
+No third-party IndexedDB wrapper (no idb, Dexie, or fake-indexeddb). Tests inject an in-memory backend with the same contract; the real backend is verified in a browser.
+localStorage is no longer a persistence mode; it is read once for the migration and then cleared.
+Player, clock, weather, and image-optimization work stay in their own milestones.
+
+Verified starting conditions
+
+Autosave was localStorage-only under osr-vtt.autosave.v1 through synchronous Store.saveNow() and Store.loadAutosave().
+Boot was synchronous, so the restore had to complete before any UI was constructed.
+Node has no IndexedDB, so the test seam had to be a backend contract rather than a browser shim.
+
+Design as implemented
+
+Database osr-vtt, version 1, object store sessions keyed by "key". The autosave record is {key: "autosave", schemaVersion, savedAt, state}.
+Backend contract is {read, write, remove, close}. createIndexedDbBackend() opens lazily, reopens after a failure, closes on versionchange, and rejects a blocked upgrade with a clear error.
+Store.saveNow() is async and serialised through a promise chain; saveSoon() keeps the debounce, and pagehide, beforeunload, and visibilitychange still flush.
+Store.restore() reads IndexedDB first; on a miss it migrates the legacy localStorage payload, reads the record back, compares it with the migrated state, and only then removes the legacy key.
+Future-version payloads, whether an IndexedDB record or a legacy payload, are copied to autosave.future-vN or <key>.future-vN before being skipped.
+A quota error disables autosave with a warning; a transient error logs, recycles the backend, keeps autosave enabled, and retries on the next save. Toast calls are DOM-safe so failures stay testable.
+
+Tasks
+
+T2.1.1: Audit the existing persistence implementation - done.
+T2.1.2: Design the database and object-store schema - done (see Design above).
+T2.1.3: Implement native IndexedDB reads - done (src/storage.js).
+T2.1.4: Implement native IndexedDB writes - done.
+T2.1.5: Integrate IndexedDB with the autosave lifecycle - done (async serialised saves plus lifecycle flushes).
+T2.1.6: Implement the first-load localStorage migration - done.
+T2.1.7: Verify migrated data before clearing legacy storage - done (read-back plus equality check).
+T2.1.8: Handle IndexedDB errors and interrupted transactions - done (quota disables, transient recycles and retries).
+T2.1.9: Test large sessions with 50 MB+ assets - done (52 MB unit test, 60 MB browser test).
+T2.1.10: Verify export/import compatibility - done (round-trip test after restore).
+
+Acceptance Criteria
+
+Active session persistence uses IndexedDB - yes, database osr-vtt.
+No external libraries - yes; the backend is native and tests inject a memory backend.
+Existing localStorage sessions migrate automatically - yes, on first boot.
+Legacy storage is cleared only after successful migration - yes; a failed write or failed verification keeps the legacy copy.
+Large sessions autosave without localStorage quota errors - yes; 60 MB verified in Chromium, 2.1 s save.
+Reloading restores the most recently saved session - yes, including after the legacy key is gone.
+
+Progress
+
+Done: all of STORY-2.1. src/storage.js adds the backend; Store.saveNow() is async and serialised; Store.restore() migrates and verifies; main.js awaits the restore before building the UI and exposes persistence source in window.OSR_VTT for diagnostics; session save and reset await the new async API.
+Verified: 118 tests, 118 pass, 0 fail. Browser run 15/15: legacy v1 localStorage migrated and cleared, record present in IndexedDB, reload restores from IndexedDB with localStorage empty, an edited name persists, a 60 MB session saves in about 2.1 s and restores after reload, no console errors.
+No new dependency: the harness was throwaway and the project still has none.
+
+Dependencies: Milestone 2 migration pipeline (Store.restore reuses migrateState).
 
 AI Agent Implementation & Task Tracking Plan
 OSR Virtual Tabletop (VTT)
@@ -451,7 +511,7 @@ Objective: Improve persistence reliability and reduce asset sizes.
 STORY-2.1: Migrate Autosave Persistence to IndexedDB
 
 Priority: P0
-Status: NOT_STARTED
+Status: COMPLETE
 Primary Files: src/core.js
 
 Tasks
@@ -724,13 +784,13 @@ Update this dashboard as work progresses.
 
 Epic	Stories	Completed	Status
 EPIC-01 Gameplay & Table UX	4	0/4	NOT_STARTED
-EPIC-02 Storage & Performance	2	0/2	NOT_STARTED
+EPIC-02 Storage & Performance	2	1/2	IN_PROGRESS
 EPIC-03 Repository & Developer Polish	4	2/4	IN_PROGRESS
 EPIC-04 PDF Export & Import	2	0/2	NOT_STARTED
 EPIC-05 Players & Commands	2	0/2	NOT_STARTED
 EPIC-06 Discord Integration	2	0/2	NOT_STARTED
 EPIC-07 World Clock & Weather	2	0/2	NOT_STARTED
-TOTAL	18	2/18	IN_PROGRESS
+TOTAL	18	3/18	IN_PROGRESS
 
 14. Agent Execution Log
 
@@ -1066,3 +1126,63 @@ Next Tasks:
 
 Milestone 3: IndexedDB autosave (STORY-2.1), consuming migrateState for the
 first-load localStorage migration.
+
+--------------------------------------------------------------------------
+Implementation Log Entry 6
+--------------------------------------------------------------------------
+
+Date: 2026-12-09
+Epic: EPIC-02
+Story: STORY-2.1
+Task IDs: T2.1.1-T2.1.10
+Status: COMPLETE
+
+Files Modified:
+
+src/storage.js (new)
+src/core.js
+src/session.js
+src/main.js
+tests/storage.test.js (new)
+tests/helpers/memory-backend.js (new)
+tests/session.test.js
+tests/timers-ui.test.js
+README.md
+project-tasks-foundation.md
+
+Implementation Summary:
+
+Moved active-session persistence to native IndexedDB. src/storage.js provides
+the osr-vtt database (version 1, sessions store keyed by "key") with a lazy,
+recoverable backend. Store.saveNow() is now async and serialised; saveSoon()
+keeps the debounce; pagehide, beforeunload, and visibilitychange flush. Boot is
+async and awaits Store.restore() before building the UI.
+
+Store.restore() prefers the IndexedDB record, migrates a v1 record, and on a
+miss migrates the legacy localStorage payload. The migration writes the record,
+reads it back, compares it with the migrated state, and only then removes the
+legacy key; a failed write or failed verification keeps the legacy copy. A
+payload from a newer app is copied to a future-vN record or localStorage key
+instead of being overwritten, and an unreadable IndexedDB still falls back to a
+legacy payload so a session is never hidden. Quota errors disable autosave with
+a warning; transient errors recycle the backend and retry on the next save.
+Session save and reset now await the async persistence API.
+
+Tests Executed:
+
+node --test - 118 tests, 118 pass, 0 fail.
+Playwright 1.65.2 + Chromium headless-shell smoke - 15/15 checks: legacy v1
+localStorage migrated on boot and cleared; autosave record present in
+IndexedDB as schema v2; reload restores from IndexedDB with localStorage
+empty; an edited session name persists across reload; a 60 MB session saves in
+about 2.1 s and restores after reload with all three 20 MB token images; no
+unexpected console or page errors.
+
+Issues / Blockers:
+
+None. The browser harness lived in tmp-browser/ and was deleted after the run;
+no dependency was added to the project.
+
+Next Tasks:
+
+Milestone 4: automatic image downscaling and compression (STORY-2.2).

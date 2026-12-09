@@ -2,6 +2,7 @@
 
 import { toast } from "./ui.js";
 import { SCHEMA_VERSION, createV2Defaults, migrateState } from "./migrations.js";
+import { AUTOSAVE_KEY, FUTURE_KEY_PREFIX, createIndexedDbBackend } from "./storage.js";
 
 export const APP_ID = "osr-remote-vtt";
 export { SCHEMA_VERSION };
@@ -617,13 +618,22 @@ export function normalizeState(raw) {
    Store
    -------------------------------------------------------------------------- */
 
+/** Toast without assuming a DOM, so autosave failures stay testable under Node. */
+function notify(message, type, timeout) {
+  try { toast(message, type, timeout); } catch { /* no DOM available */ }
+}
+
 export class Store {
-  constructor(state) {
+  constructor(state, { backend = null } = {}) {
     this.state = normalizeState(state);
+    this.backend = backend ?? createIndexedDbBackend();
     this.listeners = new Map();
     this.saveTimer = null;
+    this.writeChain = Promise.resolve();
     this.autosaveDisabled = false;
     this.quotaWarned = false;
+    this.errorWarned = false;
+    this.lastSavedAt = null;
   }
 
   on(event, handler) {
@@ -654,33 +664,65 @@ export class Store {
   saveSoon(delay = 800) {
     if (this.autosaveDisabled) return;
     clearTimeout(this.saveTimer);
-    this.saveTimer = setTimeout(() => this.saveNow(), delay);
+    this.saveTimer = setTimeout(() => { this.saveNow(); }, delay);
   }
 
-  saveNow() {
+  /**
+   * Persist the current state to IndexedDB. Writes are serialised so a debounce
+   * burst cannot interleave, and the returned promise settles when this write
+   * has landed (or failed).
+   */
+  async saveNow() {
     if (this.autosaveDisabled) return false;
     clearTimeout(this.saveTimer);
-    try {
-      localStorage.setItem(STORAGE_KEY, JSON.stringify(this.state));
-      return true;
-    } catch (error) {
-      const quota = error && (error.name === "QuotaExceededError" || error.name === "NS_ERROR_DOM_QUOTA_REACHED");
-      if (quota) {
-        this.autosaveDisabled = true;
-        if (!this.quotaWarned) {
-          this.quotaWarned = true;
-          toast("Session too large for browser autosave. Use Save to download a session file before closing.", "warning", 8000);
-        }
-      } else {
-        console.warn("[OSR VTT] autosave failed", error);
+    const write = async () => {
+      try {
+        const savedAt = nowIso();
+        await this.backend.write({
+          key: AUTOSAVE_KEY,
+          schemaVersion: this.state.schemaVersion,
+          savedAt,
+          state: this.state,
+        });
+        this.lastSavedAt = savedAt;
+        return true;
+      } catch (error) {
+        return this.handleAutosaveFailure(error);
+      }
+    };
+    this.writeChain = this.writeChain.then(write, write);
+    return this.writeChain;
+  }
+
+  handleAutosaveFailure(error) {
+    const names = [error?.name, error?.cause?.name].filter(Boolean);
+    if (names.includes("QuotaExceededError")) {
+      this.autosaveDisabled = true;
+      if (!this.quotaWarned) {
+        this.quotaWarned = true;
+        notify("Browser storage is full, so autosave is off. Use Save to download a session file before closing.", "warning", 8000);
       }
       return false;
     }
+    console.warn("[OSR VTT] autosave failed", error);
+    try { this.backend.close?.(); } catch { /* ignore */ }
+    if (!this.errorWarned) {
+      this.errorWarned = true;
+      notify("Autosave is temporarily unavailable. The session is still open; use Save to download a copy.", "warning", 7000);
+    }
+    return false;
   }
 
-  clearAutosave() {
+  async clearAutosave() {
     clearTimeout(this.saveTimer);
-    try { localStorage.removeItem(STORAGE_KEY); } catch { /* ignore */ }
+    try {
+      await this.backend.remove(AUTOSAVE_KEY);
+    } catch (error) {
+      console.warn("[OSR VTT] could not clear the autosave record", error);
+    }
+    try {
+      if (typeof localStorage !== "undefined") localStorage.removeItem(STORAGE_KEY);
+    } catch { /* ignore */ }
   }
 
   replaceState(nextState) {
@@ -692,26 +734,106 @@ export class Store {
     this.saveSoon(100);
   }
 
-  static loadAutosave() {
+  /**
+   * Restore the most recent session, migrating a legacy localStorage payload
+   * into IndexedDB on first run. The legacy key is removed only after the new
+   * record has been written back and verified.
+   */
+  static async restore({ backend = null, legacy = null } = {}) {
+    const storeBackend = backend ?? createIndexedDbBackend();
+    const legacyStorage = legacy ?? (typeof localStorage === "undefined" ? null : localStorage);
+
+    let record;
     try {
-      const raw = localStorage.getItem(STORAGE_KEY);
-      if (!raw) return null;
-      const parsed = JSON.parse(raw);
-      if (!isObject(parsed)) return null;
-      if (Number.isInteger(parsed.schemaVersion) && parsed.schemaVersion > SCHEMA_VERSION) {
-        // A newer app wrote this payload. Keep a copy before the current app
-        // ever autosaves over the original key.
-        try {
-          localStorage.setItem(`${STORAGE_KEY}.future-v${parsed.schemaVersion}`, raw);
-        } catch { /* best effort */ }
-        console.warn(`[OSR VTT] autosave uses schema v${parsed.schemaVersion}; backed it up and skipped restore`);
-        return null;
-      }
-      const { state } = migrateState(parsed);
-      return normalizeState(state);
+      record = await storeBackend.read(AUTOSAVE_KEY);
     } catch (error) {
-      console.warn("[OSR VTT] could not restore autosave", error);
+      // IndexedDB unavailable: still open any legacy session rather than
+      // starting blank and losing sight of it.
+      console.warn("[OSR VTT] could not read the IndexedDB autosave", error);
+      return await Store.tryLegacyAutosave(storeBackend, legacyStorage);
+    }
+
+    if (!record) return await Store.tryLegacyAutosave(storeBackend, legacyStorage);
+
+    try {
+      const state = await Store.restoreRecord(record, storeBackend);
+      return state ? { state, source: "indexeddb", migrated: false } : null;
+    } catch (error) {
+      console.warn("[OSR VTT] the IndexedDB autosave is unreadable", error);
+      return await Store.tryLegacyAutosave(storeBackend, legacyStorage);
+    }
+  }
+
+  static async tryLegacyAutosave(backend, legacyStorage) {
+    try {
+      return await Store.migrateLegacyAutosave(backend, legacyStorage);
+    } catch (error) {
+      console.warn("[OSR VTT] could not read the legacy autosave", error);
       return null;
+    }
+  }
+
+  static async restoreRecord(record, backend) {
+    const payload = isObject(record.state) ? record.state : record;
+    const version = Number.isInteger(record.schemaVersion) ? record.schemaVersion : payload.schemaVersion;
+    if (Number.isInteger(version) && version > SCHEMA_VERSION) {
+      try {
+        await backend.write({
+          key: `${FUTURE_KEY_PREFIX}${version}`,
+          schemaVersion: version,
+          savedAt: nowIso(),
+          state: payload,
+        });
+      } catch { /* best effort */ }
+      console.warn(`[OSR VTT] autosave uses schema v${version}; copied it aside and skipped restore`);
+      return null;
+    }
+    const { state } = migrateState(payload);
+    return normalizeState(state);
+  }
+
+  static async migrateLegacyAutosave(backend, legacyStorage) {
+    if (!legacyStorage) return null;
+    let raw;
+    try { raw = legacyStorage.getItem(STORAGE_KEY); } catch { return null; }
+    if (!raw) return null;
+
+    let parsed;
+    try {
+      parsed = JSON.parse(raw);
+    } catch {
+      console.warn("[OSR VTT] legacy autosave is unreadable; leaving it in place");
+      return null;
+    }
+    if (!isObject(parsed)) return null;
+    if (Number.isInteger(parsed.schemaVersion) && parsed.schemaVersion > SCHEMA_VERSION) {
+      try { legacyStorage.setItem(`${STORAGE_KEY}.future-v${parsed.schemaVersion}`, raw); } catch { /* best effort */ }
+      console.warn(`[OSR VTT] legacy autosave uses schema v${parsed.schemaVersion}; copied it aside`);
+      return null;
+    }
+
+    let state;
+    try {
+      state = normalizeState(migrateState(parsed).state);
+    } catch (error) {
+      console.warn("[OSR VTT] legacy autosave could not be migrated; leaving it in place", error);
+      return null;
+    }
+
+    const record = { key: AUTOSAVE_KEY, schemaVersion: state.schemaVersion, savedAt: nowIso(), state };
+    try {
+      await backend.write(record);
+      const check = await backend.read(AUTOSAVE_KEY);
+      const verified = Boolean(check?.state) && JSON.stringify(check.state) === JSON.stringify(state);
+      if (!verified) {
+        console.warn("[OSR VTT] migrated autosave could not be verified; keeping the localStorage copy");
+        return { state, source: "legacy", migrated: false };
+      }
+      legacyStorage.removeItem(STORAGE_KEY);
+      return { state, source: "legacy", migrated: true };
+    } catch (error) {
+      console.warn("[OSR VTT] autosave migration failed; keeping the localStorage copy", error);
+      return { state, source: "legacy", migrated: false };
     }
   }
 }

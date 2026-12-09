@@ -17,9 +17,9 @@ import { openHelpDialog, toast } from "./ui.js";
 
 const VERSION = "0.1.0";
 
-function boot() {
-  const restored = Store.loadAutosave();
-  const store = new Store(restored || createDefaultState());
+async function boot() {
+  const restored = await Store.restore();
+  const store = new Store(restored?.state ?? createDefaultState());
   const audio = new AudioEngine(store.state.audio);
 
   const mapView = new MapView(store);
@@ -309,6 +309,12 @@ function boot() {
     notes: notesUI,
     audio,
     session: sessionUI,
+    persistence: {
+      source: restored?.source ?? "none",
+      migratedFromLegacy: restored?.migrated ?? false,
+      lastSavedAt: () => store.lastSavedAt,
+    },
+    saveNow: () => store.saveNow(),
     getState: () => store.state,
     setViewMode,
     save: () => saveSession(store),
@@ -321,7 +327,7 @@ function boot() {
     categories: TIMER_CATEGORIES,
   };
 
-  if (restored) {
+  if (restored?.state) {
     setTimeout(() => {
       toast(`Restored autosaved session · ${store.state.meta.name}`, "info", 3600);
     }, 420);
@@ -331,8 +337,14 @@ function boot() {
   }, 120);
 }
 
+function start() {
+  boot().catch((error) => {
+    console.error("[OSR VTT] boot failed", error);
+  });
+}
+
 if (document.readyState === "loading") {
-  document.addEventListener("DOMContentLoaded", boot, { once: true });
+  document.addEventListener("DOMContentLoaded", start, { once: true });
 } else {
-  boot();
+  start();
 }

@@ -19,7 +19,7 @@ the embedded PNG is a 1x1 pixel so the corpus stays small (about 29 KB total).
 | `session-v1-minimal.json` | v1 envelope | Loads and migrates to v2. Empty table on the illustrated map, no timers, tokens, or combatants. |
 | `session-v1-uploaded-map.json` | v1 envelope | Loads and migrates to v2. `map.source.kind` is `"data"` and the data URL survives. |
 | `session-v1-extra-keys.json` | v1 envelope with unknown keys | Loads and migrates to v2. Unknown keys are dropped; known data is kept. |
-| `autosave-v1.json` | Bare v1 state, no envelope (the localStorage payload) | Loads through `parseSessionJson` and `Store.loadAutosave`, and migrates to v2. Normalises identically to `session-v1-full.json`. |
+| `autosave-v1.json` | Bare v1 state, no envelope (the localStorage payload) | Loads through `parseSessionJson` and through `Store.restore()` as the legacy localStorage payload, and migrates to v2. Normalises identically to `session-v1-full.json`. |
 | `session-v2-full.json` | v2 envelope with populated v2 sections | Loads unchanged. 2 players (HP, AC, conditions, inventory, spell slots), one with a token link and one dangling link that must be cleared; dungeon turn 7; world clock Year 2, Month 3, Day 12, 21:30; greyhawk calendar; storm weather. |
 | `hostile-data-url.json` | Envelope | Loads defensively. `javascript:` and `data:text/html` URLs are blanked, the map falls back to the built-in OSR map, and the token survives with an empty `image`. |
 | `hostile-proto-pollution.json` | Envelope with `__proto__` keys | Loads defensively. `Object.prototype` is untouched and the normalised state has no own `__proto__` property. |

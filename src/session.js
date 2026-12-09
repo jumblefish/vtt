@@ -85,7 +85,7 @@ export function parseSessionJson(text) {
   return parseSessionPayload(text).state;
 }
 
-export function saveSession(store, { silent = false } = {}) {
+export async function saveSession(store, { silent = false } = {}) {
   const snapshot = createSessionSnapshot(store.state);
   const json = JSON.stringify(snapshot, null, 2);
   if (json.length > 65_000_000) {
@@ -94,7 +94,7 @@ export function saveSession(store, { silent = false } = {}) {
   const date = new Date().toISOString().slice(0, 10);
   const filename = `${slugify(store.state.meta.name, "osr-session")}-${date}.json`;
   downloadBlob(filename, new Blob([json], { type: "application/json" }));
-  store.saveNow();
+  await store.saveNow();
   if (!silent) {
     toast(`Session saved — ${formatBytes(new Blob([json]).size)} · ${filename}`, "success", 4000);
   }
@@ -154,7 +154,7 @@ export function initSessionUI(store) {
       danger: true,
     });
     if (!ok) return;
-    store.clearAutosave();
+    await store.clearAutosave();
     store.replaceState(createDefaultState());
     toast("Session reset to a blank White Plume Mountain table.", "info", 3600);
   });
