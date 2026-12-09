@@ -9,6 +9,67 @@ This file contains Milestones 7-10 from the recommended implementation sequence:
 
 Start this track only after the foundation track is stable and migration and synchronization infrastructure are verified. The original `project-tasks` file remains the unsequenced master reference.
 
+MILESTONE 7 - PERSISTENT WORLD CLOCK AND BIOME WEATHER
+
+Priority: P1
+Status: COMPLETE - in-app features shipped and verified on 2026-12-09 (section 14). The Discord weather notification is deferred to STORY-6.1, which is the only unverified acceptance line.
+Primary Files: src/world-clock.js, src/weather.js, src/world-ui.js, src/timers.js, src/map.js, src/core.js, src/main.js, index.html, styles.css, tests/world-clock.test.js, tests/weather.test.js, tests/timers-ui.test.js
+
+Objective: give the table a persistent campaign date, a day/night cycle that drives map lighting, and biome-aware weather with OSR mechanical reminders and optional canvas effects.
+
+Design as implemented
+
+Clock: src/world-clock.js owns Standard (12 × 30), Greyhawk (12 × 28), and Custom calendars, addMinutes() rollover across hours/days/months/years, rewind clamping at year one, phase calculation (dawn 5-6, morning 7-11, afternoon 12-16, dusk 17-19, night otherwise), 12-hour labels, and lighting colours.
+Synchronisation: the timer tick accumulates elapsed seconds and advances whole clock minutes only while the global clock is unpaused; bulk shifts move the clock by the same minutes; a dungeon-turn advance moves it +10; world.syncWithTimers turns all of this off.
+UI: the top bar has a compact clock pill (`Day 12 · 8:30 AM`) and a weather pill. The clock popover edits year/month/day/hour/minute, the calendar preset, timer sync, and outdoor lighting, with +10m/+4h/+8h/+1d buttons. Popovers are GM-only; the pills remain visible in the player window as readouts.
+Lighting: world.lightingEnabled tints the map by phase before tokens are drawn, in both GM and player windows.
+Weather: src/weather.js has five complete 2d6 tables, deterministic generation with an injected roll, manual overrides with per-condition wind/intensity defaults, mechanical reminders, and effect support. The weather popover enables weather, picks a biome, rolls 2d6, overrides the condition, and toggles canvas effects.
+Effects: rain, storm, snow, ash, and fog draw over the map in both windows; an 8 fps interval runs only while an effect condition is enabled, and the tint follows the condition.
+State: world.lightingEnabled joins the existing v2 world block, so no schema bump is needed; the player projection already carries world, so clock, lighting, and weather synchronise automatically.
+
+Tasks
+
+T7.1.1-T7.1.3: schema, calendar presets, sync configuration - done.
+T7.1.4-T7.1.6: increment/rollover, timer ticks, bulk shifts - done (also dungeon-turn advances).
+T7.1.7: +10m/+4h/+8h/+1d controls - done.
+T7.1.8-T7.1.10: phases, lighting overlay, GM/player permissions - done.
+T7.1.11-T7.1.13: pill, editing popover, calendar and rollover tests - done.
+T7.2.1-T7.2.2: weather schema and biome selection - done.
+T7.2.3-T7.2.8: 2d6 generation and all five biome tables - done.
+T7.2.9-T7.2.11: manual overrides, reminders, optional canvas effects - done.
+T7.2.12: player-window weather sync - done.
+T7.2.13: Discord weather notification - DEFERRED to STORY-6.1 (no Discord integration yet).
+T7.2.14-T7.2.15: top-bar controls and generation/sync tests - done.
+
+Acceptance Criteria
+
+Clock persists in session state - yes; autosave and export round-trip.
+Timer advancement updates the world clock when enabled - yes (tick minutes, bulk shifts, dungeon turns).
+Paused timers do not cause unintended clock advancement - yes; the tick returns before accumulating, covered by a unit test.
+Calendar rollover works - yes; Greyhawk day 28 + 1 day becomes month 2 day 1 in the browser run.
+Quick-advance controls work - yes.
+Outdoor map lighting reflects the current phase - yes; night/dusk/dawn tints reviewed in a screenshot.
+Player View receives the appropriate lighting state - yes; the player window mirrored clock, lighting, and weather.
+Weather generation uses 2d6 tables - yes.
+All five biomes are supported - yes.
+Manual overrides work - yes, with condition defaults for wind and intensity.
+Weather displays mechanical reminders - yes, shown in the popover.
+Canvas effects are optional and lightweight - yes (checkbox; 8 fps only while active).
+Weather state persists - yes.
+Player View synchronises weather effects - yes (world state is projected).
+Discord notification works when configured - deferred with STORY-6.1.
+
+Progress
+
+Done: all in-app parts of STORY-7.1 and STORY-7.2. 240 tests, 240 pass (world-clock, weather, and timer-sync tests added). Browser run 18/18: clock editing and phase tooltip; +10m/+4h; Greyhawk day-28 rollover; a dungeon turn moving the clock; outdoor lighting; manual Desert storm with the mechanical note; 2d6 roll; canvas effects; reload persistence; player-window clock/lighting/weather sync; player editor blocked; no console errors. Screenshot reviewed.
+No new dependency.
+
+Known limitations
+
+Discord weather notifications wait for STORY-6.1.
+Outdoor lighting is a single global toggle rather than per-map terrain metadata.
+Canvas effects are deliberately simple particles/tints, not per-biome art.
+
 EPIC-01: Gameplay & Table UX
 
 Objective: Improve the GM's ability to run exploration and combat while providing a clean, synchronized Player View.
@@ -239,7 +300,7 @@ Objective: Introduce persistent campaign time and biome-aware environmental cond
 STORY-7.1: Persistent In-Game Time of Day & Campaign Calendar
 
 Priority: P1
-Status: NOT_STARTED
+Status: COMPLETE
 Primary Files: src/core.js, src/timers.js, src/map.js, index.html
 
 Tasks
@@ -273,7 +334,7 @@ Dependencies: Timer architecture and dual-window synchronization.
 STORY-7.2: Biome-Aware In-Game Weather System
 
 Priority: P1
-Status: NOT_STARTED
+Status: COMPLETE - Discord notification deferred to STORY-6.1
 Primary Files: src/weather.js, src/core.js, src/map.js, src/discord.js
 
 Tasks
@@ -411,14 +472,14 @@ Final implementation summary has been recorded.
 Update this dashboard as work progresses.
 
 Epic	Stories	Completed	Status
-EPIC-01 Gameplay & Table UX	4	0/4	NOT_STARTED
-EPIC-02 Storage & Performance	2	0/2	NOT_STARTED
-EPIC-03 Repository & Developer Polish	3	0/3	NOT_STARTED
+EPIC-01 Gameplay & Table UX	4	3/4	IN_PROGRESS
+EPIC-02 Storage & Performance	2	2/2	COMPLETE
+EPIC-03 Repository & Developer Polish	3	1/3	IN_PROGRESS
 EPIC-04 PDF Export & Import	2	0/2	NOT_STARTED
-EPIC-05 Players & Commands	2	0/2	NOT_STARTED
+EPIC-05 Players & Commands	2	2/2	COMPLETE
 EPIC-06 Discord Integration	2	0/2	NOT_STARTED
-EPIC-07 World Clock & Weather	2	0/2	NOT_STARTED
-TOTAL	17	0/17	NOT_STARTED
+EPIC-07 World Clock & Weather	2	2/2	COMPLETE
+TOTAL	17	10/17	IN_PROGRESS
 
 14. Agent Execution Log
 
@@ -453,3 +514,77 @@ Document outstanding problems.
 Next Tasks:
 
 Identify the next actionable task IDs.
+
+--------------------------------------------------------------------------
+Implementation Log Entry 13
+--------------------------------------------------------------------------
+
+Date: 2026-12-09
+Epic: EPIC-07
+Story: STORY-7.1 and STORY-7.2
+Task IDs: T7.1.1-T7.1.13, T7.2.1-T7.2.12, T7.2.14, T7.2.15 (T7.2.13 deferred)
+Status: COMPLETE
+
+Files Modified:
+
+src/world-clock.js (new)
+src/weather.js (new)
+src/world-ui.js (new)
+src/core.js
+src/migrations.js
+src/timers.js
+src/map.js
+src/main.js
+index.html
+styles.css
+tests/world-clock.test.js (new)
+tests/weather.test.js (new)
+tests/timers-ui.test.js
+tests/core.test.js
+README.md
+project-tasks-expansion.md
+
+Implementation Summary:
+
+Added the persistent campaign clock and biome weather. src/world-clock.js owns
+calendar presets (Standard 12x30, Greyhawk 12x28, Custom), minute arithmetic
+with hour/day/month/year rollover and year-one clamping, phase calculation, and
+lighting colours. Timer ticks advance whole clock minutes only while unpaused;
+bulk shifts and dungeon-turn advances move the clock by the same amount; the
+syncWithTimers toggle disables all of it. The top bar gained a clock pill and an
+editing popover (date/time fields, calendar, sync, outdoor lighting,
++10m/+4h/+8h/+1d). world.lightingEnabled tints the map by phase before tokens in
+both windows.
+
+src/weather.js provides five complete 2d6 tables, deterministic generation,
+manual overrides with per-condition defaults, mechanical reminders, and effect
+flags. The weather pill opens a popover to enable weather, choose a biome, roll
+2d6, override the condition, and toggle canvas effects. Rain, storm, snow, ash,
+and fog render in both windows at 8 fps only while active. The player projection
+already carries world, so clock, lighting, and weather sync without extra code.
+
+Also fixed a layout regression from the command bar: it moved from a fixed
+overlay into the app's flex column so it no longer covers the timer panel's
+add-timer controls.
+
+Tests Executed:
+
+node --test - 240 tests, 240 pass, 0 fail.
+Playwright + Chromium smoke - 18/18: clock edit and phase tooltip; +10m and +4h
+rollover; Greyhawk day 28 + 1 day -> month 2 day 1; dungeon turn moving the
+clock; outdoor lighting; manual Desert storm with the mechanical note; 2d6 roll
+producing a table result; canvas effects; reload persistence; player-window
+clock/lighting/weather parity; GM clock advances reaching the player; player
+editor blocked; no console errors. Screenshot reviewed.
+
+Issues / Blockers:
+
+T7.2.13 (Discord weather notification) is deferred to STORY-6.1 because no
+Discord integration exists yet; every other acceptance line is verified.
+Known limitations: lighting is one global toggle, and canvas effects are simple
+particles/tints rather than per-biome art. No dependency was added.
+
+Next Tasks:
+
+STORY-4.1 and STORY-4.2 (client-side PDF export and offline PDF module import),
+then STORY-1.4 (starter pack), EPIC-03 polish, and EPIC-06 Discord.

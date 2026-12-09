@@ -11,6 +11,7 @@ import { CombatUI } from "./combat.js";
 import { MapView } from "./map.js";
 import { NotesUI } from "./notes.js";
 import { CommandsUI } from "./commands.js";
+import { WorldUI } from "./world-ui.js";
 import { PlayersUI } from "./players.js";
 import { initSessionUI, parseSessionJson, saveSession } from "./session.js";
 import { TimersUI } from "./timers.js";
@@ -35,6 +36,7 @@ async function boot() {
   const combatUI = new CombatUI(store, mapView);
   const playersUI = new PlayersUI(store);
   const commandsUI = new CommandsUI(store);
+  const worldUI = new WorldUI(store, { readOnly: playerWindow });
   const sessionUI = initSessionUI(store, { readOnly: playerWindow });
 
   const sessionName = document.getElementById("session-name");
@@ -227,7 +229,7 @@ async function boot() {
     setMapBadgeText("Player view · waiting for Game Master");
   } else {
     const publish = () => sync.publish(store.state, mapView.getViewport());
-    for (const event of ["replaced", "timers", "map", "tokens", "combat", "notes", "audio"]) {
+    for (const event of ["replaced", "timers", "map", "tokens", "combat", "notes", "audio", "world"]) {
       store.on(event, publish);
     }
     store.on("viewport", (viewport) => sync.publish(store.state, viewport));
@@ -368,6 +370,7 @@ async function boot() {
     combat: combatUI,
     players: playersUI,
     commands: commandsUI,
+    world: worldUI,
     notes: notesUI,
     audio,
     session: sessionUI,

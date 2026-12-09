@@ -2,6 +2,8 @@
 
 import { BUILTIN_MAPS, clamp, uid } from "./core.js";
 import { MODE_LABELS, RULER_MODES, measure, rulerGeometry, rulerSummary } from "./ruler.js";
+import { lightingForPhase, phaseForClock } from "./world-clock.js";
+import { conditionHasEffect } from "./weather.js";
 import {
   confirmDialog,
   copyImage,
@@ -118,6 +120,7 @@ export class MapView {
     this.rulerMode = "distance";
     this.ruler = null;
     this.rulerDrag = null;
+    this.weatherTimer = null;
 
     this.selectedTokenId = null;
     this.drag = null;
@@ -161,6 +164,10 @@ export class MapView {
       this.updateFogHint();
       this.requestRender();
     });
+    this.store.on("world", () => {
+      this.requestRender();
+      this.syncWeatherLoop();
+    });
     this.store.on("replaced", () => {
       this.selectedTokenId = null;
       this.closeTooltip();
@@ -170,6 +177,7 @@ export class MapView {
     });
 
     this.syncFromState(true);
+    this.syncWeatherLoop();
   }
 
   get state() { return this.store.state; }
@@ -1318,6 +1326,100 @@ export class MapView {
     canvas.classList.toggle("is-pannable", this.tool === "pan" || this.viewMode === "player");
   }
 
+  drawAmbientLighting(ctx) {
+    const world = this.state.world;
+    if (!world?.lightingEnabled) return;
+    const light = lightingForPhase(phaseForClock(world.clock));
+    if (!light || light.alpha <= 0) return;
+    const width = this.wrap.clientWidth;
+    const height = this.wrap.clientHeight;
+    if (width < 2 || height < 2) return;
+    ctx.save();
+    ctx.fillStyle = light.css;
+    ctx.fillRect(0, 0, width, height);
+    ctx.restore();
+  }
+
+  syncWeatherLoop() {
+    const weather = this.state.world?.weather;
+    const active = Boolean(weather?.enabled && weather.showCanvasEffect && conditionHasEffect(weather.condition));
+    if (active && !this.weatherTimer) {
+      this.weatherTimer = setInterval(() => this.requestRender(), 120);
+    } else if (!active && this.weatherTimer) {
+      clearInterval(this.weatherTimer);
+      this.weatherTimer = null;
+    }
+  }
+
+  drawWeather(ctx) {
+    const weather = this.state.world?.weather;
+    if (!weather?.enabled || !weather.showCanvasEffect) return;
+    const width = this.wrap.clientWidth;
+    const height = this.wrap.clientHeight;
+    if (width < 2 || height < 2) return;
+
+    const condition = weather.condition;
+    const tint = {
+      overcast: "rgba(70, 80, 95, 0.12)",
+      rain: "rgba(60, 80, 110, 0.14)",
+      storm: "rgba(40, 50, 70, 0.24)",
+      fog: "rgba(180, 190, 200, 0.22)",
+      snow: "rgba(220, 230, 245, 0.10)",
+      ash: "rgba(120, 110, 100, 0.16)",
+    }[condition];
+    if (tint) {
+      ctx.save();
+      ctx.fillStyle = tint;
+      ctx.fillRect(0, 0, width, height);
+      ctx.restore();
+    }
+
+    const time = Date.now() / 1000;
+    if (condition === "fog") {
+      ctx.save();
+      ctx.fillStyle = "rgba(205, 214, 224, 0.07)";
+      for (let index = 0; index < 3; index += 1) {
+        ctx.fillRect(0, (time * 6 + (index * height) / 3) % height, width, 46);
+      }
+      ctx.restore();
+      return;
+    }
+
+    ctx.save();
+    if (condition === "rain" || condition === "storm") {
+      const count = condition === "storm" ? 70 : 45;
+      ctx.strokeStyle = "rgba(150, 180, 220, 0.45)";
+      ctx.lineWidth = 1;
+      for (let index = 0; index < count; index += 1) {
+        const px = (index * 73 + time * 38) % width;
+        const py = (index * 137 + time * 160) % height;
+        ctx.beginPath();
+        ctx.moveTo(px, py);
+        ctx.lineTo(px - 3, py + 14);
+        ctx.stroke();
+      }
+    } else if (condition === "snow") {
+      ctx.fillStyle = "rgba(240, 246, 255, 0.75)";
+      for (let index = 0; index < 55; index += 1) {
+        const px = (index * 61 + Math.sin(time + index) * 20 + width) % width;
+        const py = (index * 97 + time * 26) % height;
+        ctx.beginPath();
+        ctx.arc(px, py, 1.4 + (index % 3) * 0.5, 0, Math.PI * 2);
+        ctx.fill();
+      }
+    } else if (condition === "ash") {
+      ctx.fillStyle = "rgba(150, 140, 130, 0.6)";
+      for (let index = 0; index < 45; index += 1) {
+        const px = (index * 53 + time * 12) % width;
+        const py = (index * 89 + time * 18) % height;
+        ctx.beginPath();
+        ctx.arc(px, py, 1.2, 0, Math.PI * 2);
+        ctx.fill();
+      }
+    }
+    ctx.restore();
+  }
+
   drawRuler(ctx) {
     if (this.viewMode !== "gm") return;
     const active = this.rulerDrag
@@ -1672,10 +1774,13 @@ export class MapView {
     ctx.lineWidth = 1;
     ctx.strokeRect(x + 0.5, y + 0.5, w - 1, h - 1);
 
+    this.drawAmbientLighting(ctx);
+
     if (this.viewMode === "player") {
       this.drawTokens(ctx, false);
       this.drawNotes(ctx, false);
       if (this.mapState.fog.enabled) this.drawFog(ctx, 1);
+      this.drawWeather(ctx);
     } else {
       if (this.mapState.fog.enabled) this.drawFog(ctx, 0.62);
       this.drawTokens(ctx, true);
@@ -1683,6 +1788,7 @@ export class MapView {
       this.drawSelection(ctx);
       this.drawToolPreview(ctx);
       this.drawRuler(ctx);
+      this.drawWeather(ctx);
     }
 
     this.positionTooltip();

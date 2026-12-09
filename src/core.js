@@ -3,6 +3,7 @@
 import { toast } from "./ui.js";
 import { SCHEMA_VERSION, createV2Defaults, migrateState } from "./migrations.js";
 import { AUTOSAVE_KEY, FUTURE_KEY_PREFIX, createIndexedDbBackend } from "./storage.js";
+import { calendarFor } from "./world-clock.js";
 
 export const APP_ID = "osr-remote-vtt";
 export { SCHEMA_VERSION };
@@ -522,16 +523,19 @@ function normalizeWorld(raw) {
   const base = createV2Defaults().world;
   if (!isObject(raw)) return base;
   const clock = isObject(raw.clock) ? raw.clock : {};
+  const calendarPreset = CALENDAR_PRESETS.includes(raw.calendarPreset) ? raw.calendarPreset : "standard";
+  const calendar = calendarFor(calendarPreset);
   return {
     clock: {
       year: int(clock.year, base.clock.year, 1, 100_000),
-      month: int(clock.month, base.clock.month, 1, 12),
-      day: int(clock.day, base.clock.day, 1, 31),
+      month: int(clock.month, base.clock.month, 1, calendar.months),
+      day: int(clock.day, base.clock.day, 1, calendar.days),
       hour: int(clock.hour, base.clock.hour, 0, 23),
       minute: int(clock.minute, base.clock.minute, 0, 59),
     },
-    calendarPreset: CALENDAR_PRESETS.includes(raw.calendarPreset) ? raw.calendarPreset : "standard",
+    calendarPreset,
     syncWithTimers: bool(raw.syncWithTimers, true),
+    lightingEnabled: bool(raw.lightingEnabled, false),
     weather: normalizeWeather(raw.weather),
   };
 }

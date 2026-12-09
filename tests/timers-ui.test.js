@@ -225,3 +225,58 @@ test("turn count and exhaustion are persisted", async (t) => {
   assert.equal(record.state.dungeonTurn.count, 1);
   assert.equal(record.state.dungeonTurn.exhaustion, 2);
 });
+
+/* --------------------------------------------------------------------------
+   World clock synchronisation
+   -------------------------------------------------------------------------- */
+
+test("advanceTurn moves the world clock ten minutes when sync is on", (t) => {
+  const { ui, store } = setup(t, timerState());
+  assert.deepEqual(store.state.world.clock, { year: 1, month: 1, day: 1, hour: 8, minute: 0 });
+  ui.advanceTurn();
+  assert.deepEqual(store.state.world.clock, { year: 1, month: 1, day: 1, hour: 8, minute: 10 });
+});
+
+test("advanceTurn leaves the clock alone when sync is off", (t) => {
+  const state = timerState();
+  state.world.syncWithTimers = false;
+  const { ui, store } = setup(t, state);
+  ui.advanceTurn();
+  assert.equal(store.state.world.clock.minute, 0);
+});
+
+test("bulk shifts move the world clock by the same minutes", (t) => {
+  const { ui, store } = setup(t, timerState());
+  ui.adjustAll(240);
+  assert.deepEqual(store.state.world.clock, { year: 1, month: 1, day: 1, hour: 12, minute: 0 });
+  ui.adjustAll(-10);
+  assert.deepEqual(store.state.world.clock, { year: 1, month: 1, day: 1, hour: 11, minute: 50 });
+});
+
+test("a running timer tick advances the clock once a minute passes", (t) => {
+  const { ui, store } = setup(t, timerState());
+  ui.accumulator = 0;
+  ui.clockAccumulator = 0;
+  ui.lastTick = performance.now() - 61_000;
+  ui.tick();
+  assert.equal(store.state.world.clock.minute, 1);
+});
+
+test("a paused clock never advances the world clock", (t) => {
+  const { ui, store } = setup(t, timerState());
+  ui.toggleGlobal();
+  ui.accumulator = 0;
+  ui.clockAccumulator = 0;
+  ui.lastTick = performance.now() - 61_000;
+  ui.tick();
+  assert.equal(store.state.world.clock.minute, 0);
+  assert.equal(store.state.timers.paused, true);
+});
+
+test("the world clock persists with the session", async (t) => {
+  const { ui, store, backend } = setup(t, timerState());
+  ui.advanceTurn();
+  await store.saveNow();
+  const record = backend.lastRecord();
+  assert.equal(record.state.world.clock.minute, 10);
+});

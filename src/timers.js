@@ -22,6 +22,7 @@ import {
   summarizeTimers,
 } from "./timers-logic.js";
 import { advanceDungeonTurn, clampExhaustion } from "./turn-tracker.js";
+import { advanceWorldClock } from "./world-clock.js";
 
 const TICK_INTERVAL = 250;
 const PERSIST_INTERVAL = 30_000;
@@ -32,6 +33,7 @@ export class TimersUI {
     this.audio = audio;
     this.root = document.getElementById("timer-panel");
     this.accumulator = 0;
+    this.clockAccumulator = 0;
     this.lastTick = performance.now();
     this.lastPersist = performance.now();
 
@@ -343,6 +345,17 @@ export class TimersUI {
     if (wholeSeconds <= 0) return;
     this.accumulator -= wholeSeconds * 1000;
 
+    if (this.state.world?.syncWithTimers) {
+      this.clockAccumulator += wholeSeconds;
+      const minutes = Math.floor(this.clockAccumulator / 60);
+      if (minutes > 0) {
+        this.clockAccumulator -= minutes * 60;
+        advanceWorldClock(this.state, minutes);
+        this.store.emit("world");
+        this.store.saveSoon(250);
+      }
+    }
+
     const { changed, expired: expiredNow } = applyTick(this.timers, wholeSeconds);
     if (!changed) return;
 
@@ -492,7 +505,9 @@ export class TimersUI {
       for (const timer of expiredNow) timer.notified = true;
       this.notifyExpiry(expiredNow);
     }
-    this.store.commit("timers");
+    const events = ["timers"];
+    if (advanceWorldClock(this.state, amount)) events.push("world");
+    this.store.commit(events);
     const verb = amount > 0 ? "Advanced" : "Rewound";
     toast(`${verb} all timers by ${Math.abs(amount)} minute${Math.abs(amount) === 1 ? "" : "s"}.`, "info", 2400);
     if (sourceEl) sourceEl.blur();
@@ -517,7 +532,9 @@ export class TimersUI {
     if (result.expired.length) this.notifyExpiry(result.expired);
     this.lastTick = performance.now();
     this.accumulator = 0;
-    this.store.commit(["timers", "dungeonTurn"]);
+    const events = ["timers", "dungeonTurn"];
+    if (advanceWorldClock(this.state, 10)) events.push("world");
+    this.store.commit(events);
     toast(`Dungeon turn ${result.count} advanced (+10 minutes).`, "info", 2400);
     if (result.reminder) toast(result.reminder, "warning", 8000);
     return result;

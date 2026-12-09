@@ -23,6 +23,7 @@ export function createV2Defaults() {
       clock: { year: 1, month: 1, day: 1, hour: 8, minute: 0 },
       calendarPreset: "standard",
       syncWithTimers: true,
+      lightingEnabled: false,
       weather: {
         enabled: false,
         biome: "temperate",

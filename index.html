@@ -33,6 +33,15 @@
       </div>
 
       <div class="header-actions">
+        <div class="world-control">
+          <button id="world-clock" class="world-pill" type="button" title="World clock">Day 1 · 8:00 AM</button>
+          <div id="clock-popover" class="world-popover" hidden></div>
+        </div>
+        <div class="world-control">
+          <button id="weather-pill" class="world-pill" type="button" title="Weather">Weather off</button>
+          <div id="weather-popover" class="world-popover" hidden></div>
+        </div>
+
         <div class="view-toggle" role="group" aria-label="Table view">
           <button id="view-gm" class="seg-btn is-active" type="button" aria-pressed="true" title="Game Master view — shows secrets, notes, hidden monsters, and editing tools">GM</button>
           <button id="view-player" class="seg-btn" type="button" aria-pressed="false" title="Player view — hides GM secrets and shows the fog-covered map">Players</button>
@@ -229,11 +238,6 @@
         </div>
       </aside>
     </main>
-  </div>
-
-  <input id="file-load-session" type="file" accept="application/json,.json" class="visually-hidden" />
-  <input id="file-map" type="file" accept="image/*" class="visually-hidden" />
-  <input id="file-overlay" type="file" accept="image/*" class="visually-hidden" />
 
   <section id="command-bar" class="command-bar gm-only" aria-label="Interactive command bar">
     <button id="command-toggle" class="command-toggle" type="button" aria-expanded="true">▾ Commands</button>
@@ -250,6 +254,11 @@
       <ol id="command-log" class="command-log" aria-live="polite"></ol>
     </div>
   </section>
+  </div>
+
+  <input id="file-load-session" type="file" accept="application/json,.json" class="visually-hidden" />
+  <input id="file-map" type="file" accept="image/*" class="visually-hidden" />
+  <input id="file-overlay" type="file" accept="image/*" class="visually-hidden" />
 
   <div id="toast-stack" class="toast-stack" role="status" aria-live="polite"></div>
 

@@ -138,7 +138,7 @@ test("world clock and weather clamp to documented ranges", () => {
       weather: { enabled: 1, biome: "moon", condition: "lava", intensity: 9, wind: "hurricane", mechanicalNote: "x".repeat(400) },
     },
   });
-  assert.deepEqual(state.world.clock, { year: 1, month: 12, day: 31, hour: 23, minute: 59 });
+  assert.deepEqual(state.world.clock, { year: 1, month: 12, day: 30, hour: 23, minute: 59 });
   assert.equal(state.world.calendarPreset, "standard");
   assert.equal(state.world.syncWithTimers, true, "non-boolean falls back to the default");
   assert.equal(state.world.weather.enabled, false);

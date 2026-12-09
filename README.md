@@ -43,6 +43,8 @@ ES modules must be served over `http://` (not opened as a `file://` URL). For a 
 | **Ruler & AoE templates** (FEAT-12) | A Ruler tool (`R`) measures a drag in grid squares and feet with Distance, Sphere, Cone, and Line templates. Measurement is zoom-independent, never touches map state, clears with `Esc` or a tool switch, and is GM-only. |
 | **Party & encumbrance** (FEAT-13) | A Party tab tracks each character's HP bar, AC, conditions, and OSR slot encumbrance (used / max). Players link to P-badge tokens, and HP and conditions stay in sync across the party tab, the map token, and the combat tracker. |
 | **Command bar** (FEAT-14) | A collapsible CLI with an **Acting As** selector resolves `examine`, `pickup`, `drop`, `combine`, `cast`, and `use` against nearby pins/tokens and the selected character's pack. It enforces takeable items, recipes, spell slots, and light-source timers, and logs every action to a persisted dock. |
+| **World clock** (FEAT-15) | A persistent campaign clock with Standard and Greyhawk calendars, year/month/day rollover, day/night phases, quick advances (+10m/+4h/+8h/+1d), timer, bulk-shift, and dungeon-turn synchronisation, plus an optional outdoor lighting tint that follows the phase. |
+| **Weather** (FEAT-16) | A 2d6 weather generator with Temperate, Mountain, Swamp, Arctic, and Desert tables, manual overrides, OSR mechanical reminders, and optional rain, storm, snow, ash, and fog canvas effects that sync to the player window. |
 
 Everything is also autosaved to this browser's IndexedDB. Save a JSON file before clearing site data or moving to another browser.
 
@@ -70,6 +72,8 @@ Everything is also autosaved to this browser's IndexedDB. Save a JSON file befor
 8. Click **Save** to download a `.json` snapshot. The next session can be restored with **Load**, or by dropping the file onto the window.
 
 The command bar at the bottom of the screen resolves table actions for the character chosen in **Acting as**: `examine torch`, `pickup sword`, `drop rope`, `combine pole with hook`, `cast light`, or `use key on door`. Every attempt, successful or not, is written to the log dock beneath the input.
+
+The top bar shows the campaign clock (`Day 12 · 8:30 AM`) and the current weather. Click either pill to edit the date and calendar, toggle timer synchronisation or outdoor lighting, roll 2d6 weather for a biome, or override the condition. Both pills are visible in the player window; only the GM can open their editors.
 
 ### A note on player view
 
@@ -110,6 +114,9 @@ If the GM window closes, a player window keeps showing the last snapshot it rece
 │   ├── ruler.js            pure ruler and AoE template geometry
 │   ├── players.js          player records, encumbrance, and the Party panel
 │   ├── commands.js         command parser, item verbs, and the CLI panel
+│   ├── world-clock.js      calendar maths, phases, and lighting
+│   ├── weather.js          biome 2d6 tables and mechanical reminders
+│   ├── world-ui.js         clock and weather pills and popovers
 │   ├── tokens.js           token list and inspector
 │   ├── combat.js           initiative, HP, turn order, token sync
 │   ├── notes.js            pinned-note panel
@@ -217,6 +224,8 @@ network or a real browser profile, and storage tests install a Map-backed
 | `tests/ruler.test.js` | Distance and square/foot conversion, zoom independence, sphere/cone/line geometry, and label formatting. |
 | `tests/players.test.js` | Slot encumbrance thresholds, player management, conditions, inventory, token/combat HP and condition sync, and export round-trips. |
 | `tests/commands.test.js` | Verb parsing and aliases, target suggestions, all six handlers, recipes, spell slots and timers, logging, and export round-trips. |
+| `tests/world-clock.test.js` | Calendar presets and rollover, rewind clamping, phases, labels, lighting, and the sync toggle. |
+| `tests/weather.test.js` | 2d6 generation, all five biome tables, overrides, reminders, effect flags, and state clamping. |
 
 `tests/fixtures/` holds the frozen session corpus with a documented expected
 result for every file. Read `tests/fixtures/README.md` before changing one;
