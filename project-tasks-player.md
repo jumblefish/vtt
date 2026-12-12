@@ -2,13 +2,21 @@
 
 Expansion tasks for `FEAT-13` (`src/players.js`) to support full Old-School Essentials (OSE) / B/X character records, **Ascending Armor Class (AAC)**, coin-weight (`cn`) encumbrance, and derived movement rates under `schemaVersion: 3`.
 
+This document is ordered by implementation dependency rather than by feature grouping: the schema and migration land first, the player-window projection follows immediately, and only then does the UI consume the new fields. Every step ends with its own tests; the final step adds browser verification and documentation.
+
 ---
 
 ## Architecture & Schema Contract (`schemaVersion: 3`)
 
-* **Zero-Build ES Modules**: All OSR rule lookups (ability modifiers, save offsets, encumbrance brackets, and movement conversions) live in pure functions (`src/osr-rules.js`) testable via `node --test`.
-* **Ascending AC Standard**: Unarmored baseline AAC is `10` (`10 + DEX AC modifier`). Positive `DEX` modifiers increase AAC; negative `DEX` modifiers decrease AAC.
-* **Stored vs. Derived Fields**: Raw inputs are persisted in `state.players[]`; modifiers, modified saving throw targets, total carried weight (`cn`), and encumbered movement rates are computed at runtime to prevent state drift.
+* **Zero-Build ES Modules**: All OSR rule lookups (ability modifiers, AAC math, save offsets, encumbrance brackets, and movement conversions) live in pure functions in `src/osr-rules.js`, tested with `node --test`.
+* **Stored Base AAC + Derived Effective AAC**: `player.ac` is a numeric **base** AAC input clamped `0–30` (default `10` for unarmored, or the armor value such as `16` for plate). It is edited directly and never overwritten by the runtime. The value used in play is:
+  $$\text{effectiveAac} = \operatorname{clamp}(\text{ac} + \text{dexAcMod}, 0, 30)$$
+  DEX therefore modifies AAC **whether the character is armored or not**; the sheet, Party card, and combat prefill display the effective AAC with its breakdown, e.g. `AAC 18 (base 16 + DEX +2)`. Armor and magic-item adjustments live in the stored base and item notes.
+* **Stored vs. Derived Fields**: Raw inputs persist in `state.players[]` (AAC, ability scores, item weights, base exploration). Derived at runtime: ability modifiers, effective AAC, modified saving-throw targets, total carried weight (`cn`), load bracket, and encumbered movement rates.
+* **Weight-Only Encumbrance**: `player.maxSlots` and per-item `slots` are retired in v3. Load is `Σ(qty × weight)` in `cn` against the fixed `1600 cn` capacity, and every inventory entry keeps `itemId`, `onUseEffect`, and `combinesWith`. Map-pin and token item payloads use the same `weight` field so dropped and picked-up items stay weight-based.
+* **Traits vs. Status Effects**: Innate/racial abilities such as **Infravision** live in `player.traits`; transient conditions such as Poisoned, Prone, or Frightened live in `player.statusEffects`. Only `statusEffects` mirrors to tokens and combatants.
+* **Spell Slots**: Existing `player.spellSlots` data is preserved (`1–9` levels, integer counts `0–99`); it is not replaced by the character-sheet work.
+* **Public Player Window**: `playerName` and `xp` are public. The projection sends the public sheet (identity, stats, AC, saves, inventory, spells, load, movement) and strips only `player.notes` and other GM-only fields.
 
 ### Canonical `state.players[]` Record (`schemaVersion: 3`)
 
@@ -27,7 +35,9 @@ Expansion tasks for `FEAT-13` (`src/players.js`) to support full Old-School Esse
     "max": 22
   },
   "ac": 16,
-  "conditions": ["Infravision"],
+  "statusEffects": [],
+  "traits": ["Infravision"],
+  "spellSlots": { "1": 2, "2": 0 },
   "abilities": {
     "str": 15,
     "int": 10,
@@ -47,21 +57,27 @@ Expansion tasks for `FEAT-13` (`src/players.js`) to support full Old-School Esse
     "baseExploration": 90
   },
   "languages": ["Alignment", "Common", "Dwarvish", "Gnome", "Goblin", "Kobold"],
-  "items": [
+  "inventory": [
     {
       "id": "item-1",
+      "itemId": "plate-mail",
       "name": "Plate mail",
       "qty": 1,
       "weight": 500,
       "equipped": true,
-      "notes": "AAC 16 (base 10 + 6 armor)"
+      "onUseEffect": null,
+      "combinesWith": [],
+      "notes": "Base AAC 16 (plate mail)"
     },
     {
       "id": "item-2",
+      "itemId": "torch",
       "name": "Torch",
       "qty": 6,
       "weight": 20,
       "equipped": false,
+      "onUseEffect": "light",
+      "combinesWith": [],
       "notes": "60 min duration each"
     }
   ],
@@ -69,148 +85,247 @@ Expansion tasks for `FEAT-13` (`src/players.js`) to support full Old-School Esse
 }
 ```
 
----
-
-## User Stories & Acceptance Criteria
-
-### US-8.1: Character Identity, Progression & Languages
-**As a** Game Master or player,  
-**I want** to record each party member's player name, character name, class, race, level, experience points, and spoken languages,  
-**So that** full party identity, progression, and communication capabilities are tracked inside the VTT.
-
-#### Acceptance Criteria
-* [ ] **Schema Fields (`src/core.js`)**: `sanitizePlayer()` normalizes:
-  * `playerName` (string, real-world player name, default `""`)
-  * `name` (string, character name; preserved as primary identifier for token and combat linking)
-  * `class` (string, e.g., `"Fighter"`, `"Magic-User"`, `"Dwarf"`, default `""`)
-  * `race` (string, e.g., `"Human"`, `"Dwarf"`, `"Elf"`, `"Halfling"`, default `""`)
-  * `level` (integer clamped $\ge 1$, default `1`)
-  * `xp` (integer clamped $\ge 0$, default `0`)
-  * `languages` (deduplicated array of non-empty strings, default `["Alignment", "Common"]`)
-* [ ] **Party Card UI (`src/players.js`)**: Displays character `name` prominently with `playerName` and `{race} {class} Lv {level}` as a subtitle.
-* [ ] **Character Sheet Editor (`src/players.js`)**: Provides inputs for all identity/progression fields and a tag/chip editor to add or remove spoken languages.
-* [ ] **Language Allowance Hint**: Displays bonus language count (`+0` to `+3`) and literacy status (`Illiterate`, `Basic`, `Literate`) derived from `abilities.int`.
+With `DEX 12` (modifier `0`) this character's effective AAC is `16`. With `DEX 16` it would be `18`; the stored `ac` stays `16`.
 
 ---
 
-### US-8.2: Ability Scores & Derived OSR Modifiers (Ascending AC)
-**As a** Game Master,  
-**I want** to enter the six standard ability scores (`STR`, `INT`, `WIS`, `DEX`, `CON`, `CHA`) and see their OSE modifiers calculated automatically using Ascending AC conventions,  
-**So that** attack rolls, Ascending AC, saving throws, HP per Hit Die, initiative, and retainer checks stay accurate without manual lookup.
+## Recommended Implementation Order
 
-#### Acceptance Criteria
-* [ ] **Ability Storage (`src/core.js`)**: `player.abilities` stores integer scores clamped `3–18` (default `10`) for `str`, `int`, `wis`, `dex`, `con`, and `cha`.
-* [ ] **Standard B/X / OSE Modifier Lookup (`src/osr-rules.js`)**:
-  * **3**: `-3` (CHA reaction `-2`, max retainers `1`, loyalty `4`)
-  * **4–5**: `-2` (CHA reaction `-1`, max retainers `2`, loyalty `5`)
-  * **6–8**: `-1` (CHA reaction `-1`, max retainers `3`, loyalty `6`)
-  * **9–12**: `0` (CHA reaction `0`, max retainers `4`, loyalty `7`)
-  * **13–15**: `+1` (CHA reaction `+1`, max retainers `5`, loyalty `8`)
-  * **16–17**: `+2` (CHA reaction `+1`, max retainers `6`, loyalty `9`)
-  * **18**: `+3` (CHA reaction `+2`, max retainers `7`, loyalty `10`)
-* [ ] **Ascending AC Convention**:
-  * Unarmored baseline Ascending AC is **`10`** (`10 + DEX AC modifier`).
-  * Positive `DEX` modifiers (`+1` to `+3`) **increase** Ascending AC (`DEX 16` $\rightarrow$ `+2` AC $\rightarrow$ unarmored AAC `12`).
-  * Negative `DEX` modifiers (`-1` to `-3`) **decrease** Ascending AC (`DEX 5` $\rightarrow$ `-2` AC $\rightarrow$ unarmored AAC `8`).
-  * All UI labels, tooltips, and inputs explicitly denote **AAC (Ascending AC)** with default `10` (clamped `0–30`).
-* [ ] **Displayed Secondary Derivations**:
-  * **STR**: Melee Attack/Damage modifier and Open Doors (`1-in-6` to `5-in-6`).
-  * **INT**: Bonus languages (`0` to `+3`) and Literacy.
-  * **WIS**: Magic Save modifier (`-3` to `+3`).
-  * **DEX**: Ascending AC modifier (`-3` to `+3`), Missile Attack modifier (`-3` to `+3`), and Individual Initiative modifier.
-  * **CON**: Hit Points per Hit Die modifier (`-3` to `+3`).
-  * **CHA**: Reaction modifier (`-2` to `+2`), Max Retainers, and Retainer Loyalty.
-* [ ] **Combat Tracker Sync (`src/combat.js`)**: Linking a player to combat pre-fills their Ascending AC and DEX initiative modifier.
+| Order | Step | Depends on | Exit criteria |
+| --- | --- | --- | --- |
+| 0 | Contract, privacy allow-list, baseline fixtures | none | Field names and migration mapping agreed; frozen v2 fixture reused; no production code |
+| 1 | US-8.0 pure OSR rules module | 0 | `osr-rules.test.js` green: modifiers, effective AAC, saves, weight, exact movement, literacy |
+| 2 | US-8.6a schema v3 and migration | 1 | `node --test` green; v1 and v2 sessions load losslessly; version-sensitive fixtures/tests updated |
+| 3 | US-8.7 player-window projection and privacy | 2 | Projected player objects carry the public allow-list and never `notes` |
+| 4 | US-8.1 + US-8.2 + US-8.3 character-sheet core | 2, 3 | Sheet shell, identity/traits/languages, abilities/effective AAC, saves; combat prefill; tests |
+| 5 | US-8.4 weight inventory, command bar, map pins | 2, 4 | Inventory/UI use `weight`; pickup/drop and pin metadata weight-based; encumbrance tests |
+| 6 | US-8.5 movement rates and Party summary | 5 | Exact base/encumbered rates displayed; no rounding; tests for 120 and 90 bases |
+| 7 | Verification, documentation, browser pass | all | Full suite plus browser migration/sheet/privacy checks; README and execution log updated |
+
+**Why this order**
+
+- The v3 schema and migration are the hard prerequisite; building any field or UI before them would write v2-shaped state and defer the riskiest work.
+- The projection follows the schema immediately so `player.notes` can never leak while the sheet UI is being built.
+- The sheet is built once: identity, traits, abilities/AAC, and saves all live in the same drawer, so splitting them across independent UI passes would rebuild it three times.
+- Weight inventory precedes the command bar and movement; both consume `weight` and its bracket helpers.
+- Tests accompany each step rather than landing in a final step; the final step is verification, docs, and browser coverage.
 
 ---
 
-### US-8.3: Base & Modified Saving Throws
-**As a** Game Master,  
-**I want** to track all five OSE saving throw categories with both **Base** target numbers and **Modified** target numbers,  
-**So that** Wisdom magic bonuses and magic item modifiers are immediately visible during play.
+### Step 0 — Contract, Privacy Allow-List, and Baseline Fixtures
 
-#### Acceptance Criteria
-* [ ] **Five Saving Throw Categories (`src/core.js`)**: `player.saves` stores objects `{ base, mod, applyWis }` (`base` clamped `1–20`, default `14`; `mod` clamped `-10` to `+10`, default `0`; `applyWis` boolean) for:
-  1. `death` (**Death / Poison**, default `applyWis: false`)
-  2. `wands` (**Wands**, default `applyWis: true`)
-  3. `paralysis` (**Paralysis / Petrification**, default `applyWis: true`)
-  4. `breath` (**Breath Weapon**, default `applyWis: false`)
-  5. `spells` (**Spells / Rods / Staves**, default `applyWis: true`)
-* [ ] **Modification Formula (`src/osr-rules.js`)**:
-  * Because OSE saving throws are roll-over `d20 >= target`, positive bonuses lower the target number needed:
-    $$\text{Modified Target} = \max\Big(2,\ \text{base} - \big(\text{mod} + (\text{applyWis} ? \text{wisMod} : 0)\big)\Big)$$
-* [ ] **UI Presentation (`src/players.js`)**: Renders a 5-row Saving Throws table showing **Category**, **Base** (editable), **WIS Toggle**, **Mod** (editable), and **Modified** (read-only bold target number).
+**Goal:** settle the field contract before changing code, and freeze the migration baseline.
+
+Tasks:
+
+1. Lock the v3 field names: `inventory`, `statusEffects`, `traits`, base numeric `ac`, `weight`, `itemId`, `onUseEffect`, `combinesWith`, `spellSlots`.
+2. Reuse `tests/fixtures/session-v2-full.json` as the frozen v2 migration fixture. It already contains players with string `ac`, `statusEffects`, slot-based `inventory`, and `spellSlots`.
+3. Write the expected v3 mapping for that fixture, including effective-AC back-solving and removed fields.
+4. Approve the public player-window allow-list: `playerName` and `xp` public; `notes` GM-only.
+5. Note the version fallout to handle in Step 2: `tests/fixtures/corrupt-newer-version.json` is currently schemaVersion `3` and must be retargeted to `4`; the fixtures README and all “supports v2” assertions change.
+
+**Exit:** the mapping below is reviewed and no production file has changed.
 
 ---
 
-### US-8.4: Weight-Based Inventory & Coin-Weight Encumbrance
-**As a** Game Master or player,  
-**I want** each carried item to record quantity and weight in OSR coins (`cn`), automatically summing total encumbrance,  
-**So that** treasure hauls and heavy gear immediately reflect total load carried.
+### Step 1 — US-8.0: Pure OSR Rules Module
 
-#### Acceptance Criteria
-* [ ] **Item Data Structure (`src/core.js`)**: Each entry in `player.items` stores:
-  * `id` (string)
-  * `name` (string)
-  * `qty` (integer $\ge 1$, default `1`)
-  * `weight` (number $\ge 0$, unit weight in coins `cn`, default `0`)
-  * `equipped` (boolean, default `true`)
-  * `notes` (string, optional)
-* [ ] **Encumbrance Calculation (`src/osr-rules.js`)**:
-  * Total encumbrance is $\sum (\text{item.qty} \times \text{item.weight})$ in `cn`.
-  * Standard maximum capacity is `1600 cn` (`160 lbs`).
-  * UI displays `{usedCn} / 1600 cn`, a visual encumbrance bar, and a load bracket badge (`Unencumbered`, `Light`, `Medium`, `Heavy`, or `Overloaded`).
-* [ ] **Command Bar Integration (`src/commands.js`)**:
-  * `pickup <item>` and `drop <item>` recalculate total `cn` immediately.
-  * If `pickup` causes total encumbrance to cross a movement bracket or exceed `1600 cn`, the command log dock appends a warning noting the new movement rate or overload status.
+**As a** maintainer,  
+**I want** every OSR calculation in one dependency-free module,  
+**So that** the sheet, combat tracker, command bar, and player window share identical rules and are testable under `node --test`.
+
+Acceptance criteria:
+
+* [ ] **Module**: `src/osr-rules.js` exports ability modifier lookup, effective AAC, saving-throw modification, coin-weight summation, load brackets, movement derivations, language bonus, and literacy. No DOM, storage, or state mutation.
+* [ ] **Ability modifiers** (clamped scores `3–18`, default `10`):
+
+  | Score | Modifier | CHA reaction | Max retainers | Loyalty |
+  | --- | --- | --- | --- | --- |
+  | 3 | -3 | -2 | 1 | 4 |
+  | 4–5 | -2 | -1 | 2 | 5 |
+  | 6–8 | -1 | -1 | 3 | 6 |
+  | 9–12 | 0 | 0 | 4 | 7 |
+  | 13–15 | +1 | +1 | 5 | 8 |
+  | 16–17 | +2 | +1 | 6 | 9 |
+  | 18 | +3 | +2 | 7 | 10 |
+
+* [ ] **Effective AAC**: `effectiveAac(ac, dex) = clamp(ac + dexAcMod(dex), 0, 30)`.
+  * DEX modifies armored AAC: base plate `16` with `DEX 16` (`+2`) → `18`; with `DEX 5` (`-2`) → `14`.
+  * Unarmored base `10` with `DEX 16` → `12`; with `DEX 5` → `8`.
+  * Stored base is never mutated by the helper.
+* [ ] **Saving throws**: `modified = clamp(base - (mod + (applyWis ? wisMod : 0)), 2, 20)`.
+  * `death` and `breath` **never** receive WIS; their `applyWis` is forced `false` and the helper ignores any supplied WIS.
+  * `wands`, `paralysis`, and `spells` apply WIS by default.
+  * A `+2` WIS modifies a `wands` base `9` to `7`; the same WIS leaves `death` `8` and `breath` `13` unchanged.
+* [ ] **Weight/encumbrance**: `usedCn = Σ(qty × weight)`; brackets `0–400`, `401–600`, `601–800`, `801–1600`, `>1600` with movement multipliers `1`, `0.75`, `0.5`, `0.25`, `0`.
+* [ ] **Movement, no rounding**: `baseCombat = baseExploration / 3`, `baseOverland = baseExploration / 5`; bands multiply those values exactly.
+  * Base `120` (exploration / combat / overland): `120' / 40' / 24 mi/day`; bands `90' / 30' / 18`, `60' / 20' / 12`, `30' / 10' / 6`, `0`.
+  * Base `90` (exploration / combat / overland): `90' / 30' / 18 mi/day`; bands `67.5' / 22.5' / 13.5`, `45' / 15' / 9`, `22.5' / 7.5' / 4.5`, `0`.
+  * No `floor`, `ceil`, or integer coercion in any rate or band; formatting shows `.5` values.
+* [ ] **Literacy/languages**: INT bonus languages `0–+3`; literacy thresholds `3–5` Illiterate, `6–8` Basic, `9–18` Literate.
+* [ ] **Tests** (`tests/osr-rules.test.js`): modifier boundaries (`3`, `8`, `9`, `12`, `13`, `18`), armored/unarmored AAC with positive and negative DEX, WIS exclusion on death/breath, save clamping, exact 90-base movement bands, weight brackets, literacy thresholds.
 
 ---
 
-### US-8.5: Base & Encumbered Movement Rates (Overland, Exploration & Combat)
-**As a** Game Master,  
-**I want** to see each character's **Base** and **Encumbered** movement rates across Overland (`miles/day`), Exploration (`feet/turn`), and Combat (`feet/round`),  
-**So that** dungeon exploration turns, combat positioning, and hex-crawl travel stay synchronized with carried weight.
+### Step 2 — US-8.6a: Schema v3 and Migration
 
-#### Acceptance Criteria
-* [ ] **Base Movement (`src/core.js`, `src/osr-rules.js`)**:
-  * `player.movement.baseExploration` stores unencumbered dungeon exploration speed in feet per turn (default `120`, supporting `90` for Dwarves/Halflings or custom values $\ge 0$).
-  * Base derived rates follow OSE formulas:
-    * **Base Exploration**: `baseExploration` ft/turn (e.g., `120'`)
-    * **Base Combat**: $\lfloor \text{baseExploration} / 3 \rfloor$ ft/round (e.g., `40'`)
-    * **Base Overland**: $\lfloor \text{baseExploration} / 5 \rfloor$ miles/day (e.g., `24` mi/day)
-* [ ] **Encumbered Movement Table (`src/osr-rules.js`)**:
-  * `0 – 400 cn`: `100%` of base (`120'` turn / `40'` round / `24` mi/day)
-  * `401 – 600 cn`: `75%` of base (`90'` turn / `30'` round / `18` mi/day)
-  * `601 – 800 cn`: `50%` of base (`60'` turn / `20'` round / `12` mi/day)
-  * `801 – 1600 cn`: `25%` of base (`30'` turn / `10'` round / `6` mi/day)
-  * `> 1600 cn`: `0%` (0' turn / 0' round / 0 mi/day — Overloaded)
-* [ ] **UI Presentation (src/players.js)**:
-	• Character Sheet displays a 3-row Movement table comparing Base vs. Encumbered across Overland (mi/day), Exploration (ft/turn), and Combat (ft/round).
-	• Compact Party sidebar card displays the active encumbered Exploration / Combat rate (e.g., 90' / 30').
+**As a** maintainer,  
+**I want** v3 to land as one atomic schema and migration change,  
+**So that** every later step writes real v3 data and existing sessions upgrade without loss.
 
-US-8.6: Schema v3 Migration, Player Window Sync & Unit Tests
+Acceptance criteria:
 
-As a maintainer,
-I want seamless migration from schemaVersion: 2 snapshots, safe projection to the BroadcastChannel player window, and automated node:test coverage,
-So that existing sessions upgrade without data loss and all OSR calculations remain regression-free.
+* [ ] **Version**: `SCHEMA_VERSION = 3` in `src/migrations.js`; register `2 -> 3`; the chain `1 -> 2 -> 3` works.
+* [ ] **Player normalization** (`src/core.js`): `sanitizePlayer()` normalizes:
+  * `playerName` (string, default `""`), `name` (string, primary token/combat identifier), `class`/`race` (string, default `""`)
+  * `level` (integer `>= 1`, default `1`), `xp` (integer `>= 0`, default `0`)
+  * `ac` (integer base AAC clamped `0–30`, default `10`)
+  * `statusEffects` (deduplicated strings, default `[]`) and `traits` (deduplicated strings, default `[]`)
+  * `spellSlots` (levels `1–9`, integer counts `0–99`)
+  * `abilities` (six scores clamped `3–18`, default `10`)
+  * `saves` (`base` `1–20` default `14`, `mod` `-10..+10` default `0`, `applyWis`); `death` and `breath` force `applyWis: false`
+  * `movement.baseExploration` (integer `>= 0`, default `120`)
+  * `languages` (deduplicated, default `["Alignment", "Common"]`)
+  * `inventory` entries with `id`, `itemId`, `name`, `qty`, `weight`, `equipped`, `onUseEffect`, `combinesWith`, `notes`; **no `slots`**
+  * `notes` (GM-only string, default `""`)
+* [ ] **Removed fields**: `player.maxSlots` and every `inventory[].slots` are gone after normalization.
+* [ ] **Migration transforms** (see table below): inventory slots → weight; map-pin/token `item.slots` → weight; numeric base AC back-solved from legacy effective AC; `Infravision` moved from `statusEffects` to `traits`; spell slots preserved; new defaults filled.
+* [ ] **Version fallout**: retarget `tests/fixtures/corrupt-newer-version.json` to schemaVersion `4`; update the fixtures README and every rejection message/assertion that says “supports v2”; keep `session-v2-full.json` frozen as the v2 fixture; update schema assertions across `tests/migration.test.js`, `tests/players.test.js`, `tests/session.test.js`, and `tests/storage.test.js`.
+* [ ] **Tests**: v1→v3 and v2→v3 lossless migration, removed fields absent, item metadata and spell slots preserved, `Infravision` in traits, effective AC unchanged by migration, export/re-import round-trip.
 
-Acceptance Criteria
+#### Migration map (v2 → v3)
 
-• Schema Migration (src/migrations.js):
-	• Bump SCHEMA_VERSION from 2 to 3.
-	• Register a 2 -> 3 migration step that populates default identity, ability scores (10), Ascending AC (10), saving throws (14), baseExploration: 120, and converts legacy item slots into qty: 1, weight: slots * 100 (cn) when weight is absent.
-	• Add a frozen v2 session fixture in tests/fixtures/ and verify lossless upgrade in tests/migration.test.js.
-• Player Window Sync (src/sync.js):
-	• BroadcastChannel player projections include the expanded public player stats (identity, AAC, HP, conditions, encumbrance cn, and movement rates) while stripping player.notes (GM-only).
-• Automated Test Suite (tests/players.test.js):
-	• Verify ability modifier boundaries (3–18), Ascending AC calculation (10 + DEX mod), base vs. modified saving throws, coin-weight summation (qty * weight), all five encumbrance movement brackets (0–400, 401–600, 601–800, 801–1600, >1600), and JSON export/import round-trips via node --test.
+| v2 input | v3 output |
+| --- | --- |
+| `schemaVersion: 2` | `schemaVersion: 3` |
+| `player.maxSlots` | removed; capacity is the fixed `1600 cn` |
+| `inventory[].slots` | `weight = slots * 100` cn when `weight` is absent, then `slots` removed |
+| `inventory[]` missing metadata | `qty` defaults to 1, `equipped` to `true`, `itemId`/`onUseEffect` to `null`, `combinesWith` to `[]` |
+| `inventory` metadata | `itemId`, `onUseEffect`, `combinesWith` preserved |
+| `notes[].item.slots`, `tokens[].item.slots` | `weight = slots * 100`, `slots` removed, item metadata preserved |
+| `ac: "12"`/`12` | numeric base AC preserving v2 effective AC: `base = clamp(legacy - dexMod, 0, 30)`; empty → `10` |
+| `statusEffects: ["Infravision", ...]` | `"Infravision"` moves to `traits`; other effects stay in `statusEffects` |
+| `spellSlots` | preserved, clamped to levels `1–9` and `0–99` |
+| new identity/ability/save/movement/language fields | defaults from the contract |
 
-Implementation Checklist by File
+---
 
-1. Create src/osr-rules.js — Pure ability lookup helpers, Ascending AC calculation, modified saving throw math, total cn encumbrance sum, and movement rate derivations (overland, exploration, combat).
-2. Update src/core.js — Extend sanitizePlayer() and default factory helpers for playerName, class, race, level, xp, abilities, saves, movement, languages, and weighted items.
-3. Update src/migrations.js — Bump SCHEMA_VERSION to 3 and implement the 2 -> 3 migration step.
-4. Update src/players.js & styles.css — Render the expanded Party sidebar summary and interactive Character Sheet drawer (Ascending AC, Abilities grid, 5-row Saving Throws, 3-row Movement table, Languages chip editor, and weighted Inventory).
-5. Update src/combat.js, src/commands.js, & src/sync.js — Wire Ascending AC and DEX initiative into combat linking, add encumbrance threshold warnings to pickup/drop, and project safe public player fields to the player window.
-6. Update tests/players.test.js & tests/migration.test.js — Add frozen v2 fixture migration tests and unit tests for all OSR derivations and round-trip serialization.
+### Step 3 — US-8.7: Player Window Projection and Privacy
 
+**As a** player,  
+**I want** the shared window to show the public character sheet without GM secrets,  
+**So that** the table sees AAC, saves, load, and movement while private notes stay with the GM.
+
+Acceptance criteria:
+
+* [ ] **Allow-list projection** (`src/sync.js`): projects `id`, `playerName`, `name`, `class`, `race`, `level`, `xp`, `tokenId` (nulled when the token is hidden), `hp`, base `ac`, `effectiveAac`, `statusEffects`, `traits`, `spellSlots`, `abilities`, `saves`, `movement`, `languages`, `inventory`, `usedCn`, and movement rates.
+* [ ] `playerName` and `xp` are explicitly public.
+* [ ] `notes` is never sent; any future GM-only player field defaults to private until added to the allow-list.
+* [ ] Derived values (`effectiveAac`, `usedCn`, rates) are computed with `src/osr-rules.js`, not duplicated in `sync.js`.
+* [ ] Tests: projection includes `playerName`/`xp`/`traits`/`spellSlots`, omits `notes`, nulls hidden token links, and keeps AAC/load consistent with the GM sheet.
+
+---
+
+### Step 4 — US-8.1, US-8.2, US-8.3: Character Sheet Core
+
+One sheet build: identity/progression/traits/languages, abilities and AAC, and saving throws. Implement as one UI pass with tests per section.
+
+#### 4a — Identity, Traits, and Languages (US-8.1)
+
+* [ ] **Fields**: `playerName`, `name`, `class`, `race`, `level`, `xp`, `languages`, `traits` per the Step 2 contract.
+* [ ] **Party card**: character `name` prominent; subtitle `playerName · {race} {class} Lv {level}`.
+* [ ] **Sheet editor**: inputs for identity/progression; chip editors for languages and **traits** (Infravision is a trait, not a status effect).
+* [ ] **Allowance hints**: bonus languages (`+0` to `+3`) and literacy from INT (`Illiterate`/`Basic`/`Literate`).
+* [ ] **Tests**: identity defaults/limits, trait chip dedupe, language default, literacy boundaries.
+
+#### 4b — Abilities and Effective AAC (US-8.2)
+
+* [ ] **Ability storage**: six scores clamped `3–18`, default `10`.
+* [ ] **Modifier lookup**: table from Step 1, including CHA reaction/retainers/loyalty.
+* [ ] **Stored base AAC**: `player.ac` integer `0–30`, default `10`, edited directly; armor/magic values live here or in item notes.
+* [ ] **Effective AAC**: `clamp(ac + dexAcMod, 0, 30)`; DEX applies to armored and unarmored AAC.
+* [ ] **Display**: labels say **AAC (Ascending AC)** and show the breakdown (`base 16 + DEX +2 = 18`).
+* [ ] **Unarmored suggestion**: base `10`, effective `10 + DEX`; applying it writes the stored base only.
+* [ ] **Combat prefill** (`src/combat.js`): linking by `tokenId` pre-fills effective AAC and the DEX initiative modifier; it never rewrites the player's stored base.
+* [ ] **Tests**: armored DEX in both directions, clamp, sheet prefill, combat prefill.
+
+#### 4c — Base and Modified Saving Throws (US-8.3)
+
+* [ ] **Categories**: `death`, `wands`, `paralysis`, `breath`, `spells`, each `{ base, mod, applyWis }`.
+* [ ] **WIS rules**: `death` and `breath` force `applyWis: false` and show no WIS toggle; `wands`/`paralysis`/`spells` default `true` with a toggle.
+* [ ] **Formula**: `clamp(base - (mod + (applyWis ? wisMod : 0)), 2, 20)`.
+* [ ] **UI**: five-row table with editable base and mod, WIS toggle where allowed, read-only modified target.
+* [ ] **Tests**: WIS cannot affect death/breath; WIS lowers wands/paralysis/spells; clamp at 2 and 20.
+
+---
+
+### Step 5 — US-8.4: Weight Inventory, Command Bar, and Map Pins
+
+**As a** GM or player,  
+**I want** carried weight in `cn` and a live load total,  
+**So that** treasure and gear immediately affect encumbrance and movement.
+
+Acceptance criteria:
+
+* [ ] **Item schema**: `id`, `itemId`, `name`, `qty`, `weight`, `equipped`, `onUseEffect`, `combinesWith`, `notes`; no `slots` or `maxSlots`.
+* [ ] **Load calculation**: `Σ(qty × weight)` against `1600 cn`; display `{usedCn} / 1600 cn`, a bar, and a bracket badge (`Unencumbered`, `Light`, `Medium`, `Heavy`, `Overloaded`).
+* [ ] **Sheet/Party UI**: weight and quantity editable in the inventory list; load updates live.
+* [ ] **Command bar**: `pickup` and `drop` read/write `weight`, recalculate load, and append a warning when the bracket or `1600 cn` limit is crossed.
+* [ ] **Map pins/tokens**: their item payload uses `weight`; dropping creates a weighted, takeable pin; pickup carries the weight into inventory.
+* [ ] **Tests**: weight sums, bracket boundaries, metadata preservation, pickup/drop weight transfer, warning text.
+
+---
+
+### Step 6 — US-8.5: Movement Rates and Party Summary
+
+**As a** GM,  
+**I want** Base and Encumbered rates for Overland, Exploration, and Combat,  
+**So that** exploration turns, combat movement, and travel match the load carried.
+
+Acceptance criteria:
+
+* [ ] **Base movement**: `baseExploration` default `120`, supports `90` and custom non-negative values.
+* [ ] **Base rates**: exploration = `baseExploration`; combat = `baseExploration / 3`; overland = `baseExploration / 5`.
+* [ ] **Bands, no rounding**: multipliers `1`, `0.75`, `0.5`, `0.25`, `0` applied exactly.
+  * Base `120` (exploration / combat / overland): `120 / 40 / 24`; `90 / 30 / 18`; `60 / 20 / 12`; `30 / 10 / 6`; `0`.
+  * Base `90` (exploration / combat / overland): `90 / 30 / 18`; `67.5 / 22.5 / 13.5`; `45 / 15 / 9`; `22.5 / 7.5 / 4.5`; `0`.
+  * `.5` values are displayed, never rounded or truncated.
+* [ ] **UI**: sheet shows a 3-row Base vs. Encumbered comparison; Party card shows the active exploration/combat rates.
+* [ ] **Tests**: exact 120 and 90 band values, overload `0`, no rounding, live update after inventory changes.
+
+---
+
+### Step 7 — Verification, Documentation, and Browser Pass
+
+Acceptance criteria:
+
+* [ ] `node --test` green, including rules, migration, projection, players, commands, storage, and sync suites.
+* [ ] Browser pass: load a v2 session and confirm the lossless migration; edit identity/traits/abilities/saves; verify effective AAC with armored DEX; check weight/load and exact movement; open a player window and confirm public fields (`playerName`, `xp`, AAC, saves, load, rates) and absence of `notes`.
+* [ ] Session export/re-import and reload preserve every v3 field and drop `maxSlots`/`slots`.
+* [ ] README state-snapshot example and version policy updated to v3; execution log entry written.
+* [ ] No dependency added; no silent data loss.
+
+---
+
+## Test Matrix
+
+| Area | File | Must cover |
+| --- | --- | --- |
+| Rules | `tests/osr-rules.test.js` | Ability boundaries, effective AAC armored/unarmored, WIS exclusion, save clamps, exact 90 bands, brackets, literacy |
+| Migration | `tests/migration.test.js` | v1→v3 and v2→v3, removed fields, inventory/pin weights, AC back-solve, Infravision→traits, spell slots, v4 rejection fixture |
+| Projection | `tests/sync.test.js` | Public allow-list, `playerName`/`xp`, `traits`, `spellSlots`, no `notes`, hidden token links, derived values |
+| Player sheet | `tests/players.test.js` | Identity/traits/languages, abilities/AAC, saves, inventory weights, load, rates |
+| Commands | `tests/commands.test.js` | Pickup/drop weight transfer, pin metadata, bracket warnings |
+| Browser | throwaway Playwright run | Migration, sheet editing, player-window privacy, reload/export |
+
+---
+
+## Definition of Done
+
+- All eight steps complete, with tests written inside each step.
+- A v2 snapshot upgrades to v3 with unchanged effective AC, preserved spell slots/item metadata, and `Infravision` in traits.
+- `player.maxSlots` and every `slots` field are absent from v3 state and exported JSON.
+- Effective AAC includes DEX for armored characters; movement bands are exact and unrounded.
+- WIS never modifies Death/Poison or Breath Weapon saves.
+- `playerName` and `xp` reach the player window; `notes` never does.
+- No new runtime dependency; the zero-build, offline-first architecture is unchanged.
