@@ -4,7 +4,7 @@ Expansion tasks for `FEAT-13` (`src/players.js`) to support full Old-School Esse
 
 This document is ordered by implementation dependency rather than by feature grouping: the schema and migration land first, the player-window projection follows immediately, and only then does the UI consume the new fields. Every step ends with its own tests; the final step adds browser verification and documentation.
 
-**Current progress:** Steps 0–3 complete (2026-12-13). Next: Step 4 — character-sheet core.
+**Current progress:** Steps 0–4 complete (2026-12-13). Next: Step 5 — weight inventory, command bar, and map pins.
 
 ---
 
@@ -245,34 +245,36 @@ Acceptance criteria:
 
 ### Step 4 — US-8.1, US-8.2, US-8.3: Character Sheet Core
 
+**Status:** COMPLETE (2026-12-13) — sheet drawer, Party identity line, abilities/AAC, saves, and combat prefill.
+
 One sheet build: identity/progression/traits/languages, abilities and AAC, and saving throws. Implement as one UI pass with tests per section.
 
 #### 4a — Identity, Traits, and Languages (US-8.1)
 
-* [ ] **Fields**: `playerName`, `name`, `class`, `race`, `level`, `xp`, `languages`, `traits` per the Step 2 contract.
-* [ ] **Party card**: character `name` prominent; subtitle `playerName · {race} {class} Lv {level}`.
-* [ ] **Sheet editor**: inputs for identity/progression; chip editors for languages and **traits** (Infravision is a trait, not a status effect).
-* [ ] **Allowance hints**: bonus languages (`+0` to `+3`) and literacy from INT (`Illiterate`/`Basic`/`Literate`).
-* [ ] **Tests**: identity defaults/limits, trait chip dedupe, language default, literacy boundaries.
+* [x] **Fields**: `playerName`, `name`, `class`, `race`, `level`, `xp`, `languages`, `traits` per the Step 2 contract.
+* [x] **Party card**: character `name` prominent; subtitle `playerName · {race} {class} Lv {level}`.
+* [x] **Sheet editor**: inputs for identity/progression; chip editors for languages and **traits** (Infravision is a trait, not a status effect).
+* [x] **Allowance hints**: bonus languages (`+0` to `+3`) and literacy from INT (`Illiterate`/`Basic`/`Literate`).
+* [x] **Tests**: identity defaults/limits, trait chip dedupe, language default, literacy boundaries.
 
 #### 4b — Abilities and Effective AAC (US-8.2)
 
-* [ ] **Ability storage**: six scores clamped `3–18`, default `10`.
-* [ ] **Modifier lookup**: table from Step 1, including CHA reaction/retainers/loyalty.
-* [ ] **Stored base AAC**: `player.ac` integer `0–30`, default `10`, edited directly; armor/magic values live here or in item notes.
-* [ ] **Effective AAC**: `clamp(ac + dexAcMod, 0, 30)`; DEX applies to armored and unarmored AAC.
-* [ ] **Display**: labels say **AAC (Ascending AC)** and show the breakdown (`base 16 + DEX +2 = 18`).
-* [ ] **Unarmored suggestion**: base `10`, effective `10 + DEX`; applying it writes the stored base only.
-* [ ] **Combat prefill** (`src/combat.js`): linking by `tokenId` pre-fills effective AAC and the DEX initiative modifier; it never rewrites the player's stored base.
-* [ ] **Tests**: armored DEX in both directions, clamp, sheet prefill, combat prefill.
+* [x] **Ability storage**: six scores clamped `3–18`, default `10`.
+* [x] **Modifier lookup**: table from Step 1, including CHA reaction/retainers/loyalty.
+* [x] **Stored base AAC**: `player.ac` integer `0–30`, default `10`, edited directly; armor/magic values live here or in item notes.
+* [x] **Effective AAC**: `clamp(ac + dexAcMod, 0, 30)`; DEX applies to armored and unarmored AAC.
+* [x] **Display**: labels say **AAC (Ascending AC)** and show the breakdown (`base 16 + DEX +2 = 18`).
+* [x] **Unarmored suggestion**: base `10`, effective `10 + DEX`; applying it writes the stored base only.
+* [x] **Combat prefill** (`src/combat.js`): linking by `tokenId` pre-fills effective AAC and the DEX initiative modifier; it never rewrites the player's stored base.
+* [x] **Tests**: armored DEX in both directions, clamp, sheet prefill, combat prefill.
 
 #### 4c — Base and Modified Saving Throws (US-8.3)
 
-* [ ] **Categories**: `death`, `wands`, `paralysis`, `breath`, `spells`, each `{ base, mod, applyWis }`.
-* [ ] **WIS rules**: `death` and `breath` force `applyWis: false` and show no WIS toggle; `wands`/`paralysis`/`spells` default `true` with a toggle.
-* [ ] **Formula**: `clamp(base - (mod + (applyWis ? wisMod : 0)), 2, 20)`.
-* [ ] **UI**: five-row table with editable base and mod, WIS toggle where allowed, read-only modified target.
-* [ ] **Tests**: WIS cannot affect death/breath; WIS lowers wands/paralysis/spells; clamp at 2 and 20.
+* [x] **Categories**: `death`, `wands`, `paralysis`, `breath`, `spells`, each `{ base, mod, applyWis }`.
+* [x] **WIS rules**: `death` and `breath` force `applyWis: false` and show no WIS toggle; `wands`/`paralysis`/`spells` default `true` with a toggle.
+* [x] **Formula**: `clamp(base - (mod + (applyWis ? wisMod : 0)), 2, 20)`.
+* [x] **UI**: five-row table with editable base and mod, WIS toggle where allowed, read-only modified target.
+* [x] **Tests**: WIS cannot affect death/breath; WIS lowers wands/paralysis/spells; clamp at 2 and 20.
 
 ---
 
@@ -379,3 +381,14 @@ Acceptance criteria:
 - Browser smoke: 6/6 — player window received `playerName`/`xp`/traits/spell slots/AAC, no GM notes or hidden fields, and the Party view rendered Aria's AAC 18, 400 cn load, conditions, and spell slots.
 - `node --test`: 261 tests, 261 pass.
 - Next: Step 4 — character-sheet core (identity/traits/languages, abilities/effective AAC, saves).
+
+### 2026-12-13 — Step 4
+
+- Added a GM-only Character Sheet drawer (`src/players.js`) with identity/progression fields, HP/token/notes, language and trait chip editors, a six-ability grid, stored base AAC with a live effective-AAC breakdown and base-10 shortcut, and a five-row saving-throw table.
+- Live calculations use `src/osr-rules.js`: ability modifiers, DEX AAC, language/literacy hints, open-doors odds, CHA retainers/loyalty, and modified save targets. WIS is applied only to wands/paralysis/spells; Death/Poison and Breath show no WIS toggle.
+- The Party card now shows `playerName · race class · Lv level` plus effective AAC and cn load.
+- `updatePlayer()` accepts save edits (forcing death/breath WIS off) and identity/traits/languages; combat linking uses `playerCombatDefaults()` to pre-fill effective AAC and DEX initiative from the linked token without changing the stored base.
+- `openFormDialog()` gained an optional field-change hook so combat can react to token selection.
+- Tests: 263 unit tests pass; added open-doors coverage and combat-prefill coverage.
+- Browser smoke: 9/9 — sheet controls, live AAC/language/save calculations, trait/language chips, saved identity/abilities/saves/traits/languages, Party subtitle/AAC, combat prefill (18 AAC, +2 init), stored base unchanged, no console errors. Screenshot reviewed.
+- Next: Step 5 — weight inventory, command bar, and map pins.

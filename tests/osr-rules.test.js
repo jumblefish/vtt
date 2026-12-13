@@ -26,6 +26,7 @@ import {
   normalizeAbilityScore,
   normalizeBaseAac,
   normalizeBaseExploration,
+  openDoorsChance,
   saveAppliesWis,
   usedCn,
 } from "../src/osr-rules.js";
@@ -245,4 +246,17 @@ test("literacy thresholds match the plan", () => {
   assert.equal(literacyStatus(9), "Literate");
   assert.equal(literacyStatus(18), "Literate");
   assert.equal(literacyStatus(undefined), "Literate");
+});
+
+test("strength open-doors chances follow the OSE table", () => {
+  assert.equal(openDoorsChance(3), 1);
+  assert.equal(openDoorsChance(8), 1);
+  assert.equal(openDoorsChance(9), 2);
+  assert.equal(openDoorsChance(12), 2);
+  assert.equal(openDoorsChance(13), 3);
+  assert.equal(openDoorsChance(15), 3);
+  assert.equal(openDoorsChance(16), 4);
+  assert.equal(openDoorsChance(17), 4);
+  assert.equal(openDoorsChance(18), 5);
+  assert.equal(openDoorsChance(undefined), 2);
 });

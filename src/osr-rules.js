@@ -207,6 +207,16 @@ export function movementRates(baseExploration, used) {
 
 export const LITERACY_LEVELS = ["Illiterate", "Basic", "Literate"];
 
+/** OSE strength-based chance to force open a stuck door, in sixths. */
+export function openDoorsChance(score) {
+  const value = normalizeAbilityScore(score);
+  if (value <= 8) return 1;
+  if (value <= 12) return 2;
+  if (value <= 15) return 3;
+  if (value <= 17) return 4;
+  return 5;
+}
+
 /** Bonus languages from INT: +0 through +3. */
 export function languageBonus(intScore) {
   return Math.max(0, abilityModifier(intScore));

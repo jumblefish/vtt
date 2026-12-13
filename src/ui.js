@@ -119,6 +119,7 @@ export function openFormDialog({
   cancelLabel = "Cancel",
   danger = false,
   validate = null,
+  onFieldChange = null,
 }) {
   return new Promise((resolve) => {
     const dialog = document.createElement("dialog");
@@ -215,6 +216,16 @@ export function openFormDialog({
           wrap.appendChild(input);
         }
         inputMap.set(field.name, input);
+        if (typeof onFieldChange === "function") {
+          input.addEventListener("change", () => {
+            const value = input.type === "checkbox"
+              ? input.checked
+              : input.type === "number"
+                ? (input.value.trim() === "" ? null : Number(input.value))
+                : input.value;
+            onFieldChange(field.name, value, inputMap);
+          });
+        }
         if (field.autofocus) input.dataset.autofocus = "1";
       }
 

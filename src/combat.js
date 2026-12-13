@@ -3,8 +3,21 @@
 import { SIDE_LABELS, clamp, formatClock, rollDie, uid } from "./core.js";
 import { confirmDialog, escapeHtml, openFormDialog, toast } from "./ui.js";
 import { syncPlayerFromToken } from "./players.js";
+import { abilityModifier, effectiveAac } from "./osr-rules.js";
 
 const MAX_LOG = 40;
+
+/** Public AAC/initiative defaults for the player linked to a token, if any. */
+export function playerCombatDefaults(state, tokenId) {
+  if (!tokenId) return null;
+  const player = (state.players ?? []).find((candidate) => candidate.tokenId === tokenId);
+  if (!player) return null;
+  const dex = player.abilities?.dex ?? 10;
+  return {
+    ac: String(effectiveAac(player.ac, dex)),
+    initMod: String(abilityModifier(dex)),
+  };
+}
 
 export class CombatUI {
   constructor(store, mapView) {
@@ -553,6 +566,15 @@ export class CombatUI {
         },
         { name: "notes", label: "Notes", type: "textarea", value: existing?.notes || "", rows: 3, placeholder: "Tactics, special attacks, treasure…" },
       ],
+      onFieldChange: (name, value, inputs) => {
+        if (name !== "tokenId") return;
+        const defaults = playerCombatDefaults(this.state, value);
+        if (!defaults) return;
+        const acInput = inputs.get("ac");
+        const initInput = inputs.get("initMod");
+        if (acInput) acInput.value = defaults.ac;
+        if (initInput) initInput.value = defaults.initMod;
+      },
       validate: (v) => {
         const duplicate = v.tokenId && this.items.find((item) => item.tokenId === v.tokenId && item.id !== existing?.id);
         if (duplicate) return `That token is already linked to ${duplicate.name}.`;

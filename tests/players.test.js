@@ -20,6 +20,7 @@ import {
   updatePlayer,
 } from "../src/players.js";
 import { createSessionSnapshot, parseSessionJson } from "../src/session.js";
+import { playerCombatDefaults } from "../src/combat.js";
 import { readFixture } from "./helpers/fixtures.js";
 
 function baseState() {
@@ -133,6 +134,21 @@ test("players can be added, updated, and removed", () => {
   assert.equal(player.abilities.dex, 18);
   assert.equal(player.notes, "Secret.");
 
+  updatePlayer(state, player.id, {
+    saves: {
+      death: { base: 8, applyWis: true },
+      wands: { base: 9, mod: 2, applyWis: false },
+      breath: { base: 99 },
+    },
+    traits: ["Infravision", "Infravision"],
+    languages: ["Common", "Dwarvish", "Common"],
+  });
+  assert.deepEqual(player.saves.death, { base: 8, mod: 0, applyWis: false });
+  assert.deepEqual(player.saves.wands, { base: 9, mod: 2, applyWis: false });
+  assert.deepEqual(player.saves.breath, { base: 20, mod: 0, applyWis: false });
+  assert.deepEqual(player.traits, ["Infravision"]);
+  assert.deepEqual(player.languages, ["Common", "Dwarvish"]);
+
   updatePlayer(state, player.id, { ac: 99 });
   assert.equal(player.ac, 30, "base AAC caps at 30");
 
@@ -200,6 +216,17 @@ test("inventory items store weight and interactive metadata", () => {
   assert.equal(removeInventoryItem(state, player.id, rope.id), true);
   assert.equal(player.inventory.length, 1);
   assert.equal(removeInventoryItem(state, player.id, "item_missing"), false);
+});
+
+test("combat prefill uses effective AAC and DEX initiative", () => {
+  const state = baseState();
+  const player = addAria(state);
+  player.ac = 16;
+  player.abilities.dex = 16;
+  assert.deepEqual(playerCombatDefaults(state, "token_hero01"), { ac: "18", initMod: "2" });
+  assert.equal(player.ac, 16, "the stored base AAC is not rewritten");
+  assert.equal(playerCombatDefaults(state, "token_missing"), null);
+  assert.equal(playerCombatDefaults(state, null), null);
 });
 
 /* --------------------------------------------------------------------------

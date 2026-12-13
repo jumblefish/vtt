@@ -3,11 +3,19 @@
 import { clamp, uid } from "./core.js";
 import {
   ABILITY_KEYS,
+  ABILITY_LABELS,
   DEFAULT_BASE_EXPLORATION,
   SAVE_DEFINITIONS,
+  SAVE_LABELS,
+  abilityModifier,
+  charismaBonuses,
   effectiveAac,
   encumbranceState,
+  languageBonus,
+  literacyStatus,
+  modifiedSaveTargetFor,
   normalizeBaseAac,
+  openDoorsChance,
 } from "./osr-rules.js";
 import { confirmDialog, escapeHtml, openFormDialog, toast } from "./ui.js";
 
@@ -164,6 +172,28 @@ export function updatePlayer(state, id, patch = {}) {
       0,
       100_000,
     );
+  }
+  if (patch.saves && typeof patch.saves === "object") {
+    const currentSaves = player.saves ?? {};
+    const nextSaves = {};
+    for (const { key } of SAVE_DEFINITIONS) {
+      const entry = patch.saves[key];
+      const current = currentSaves[key] ?? {
+        base: 14,
+        mod: 0,
+        applyWis: key !== "death" && key !== "breath",
+      };
+      const baseValue = entry?.base ?? current.base;
+      const modValue = entry?.mod ?? current.mod;
+      nextSaves[key] = {
+        base: clamp(Number.isFinite(Number(baseValue)) ? Math.round(Number(baseValue)) : 14, 1, 20),
+        mod: clamp(Number.isFinite(Number(modValue)) ? Math.round(Number(modValue)) : 0, -10, 10),
+        applyWis: key === "death" || key === "breath"
+          ? false
+          : entry?.applyWis !== undefined ? Boolean(entry.applyWis) : current.applyWis !== false,
+      };
+    }
+    player.saves = nextSaves;
   }
   if (Array.isArray(patch.languages)) {
     player.languages = [...new Set(patch.languages.map((entry) => String(entry).trim()).filter(Boolean))].slice(0, 20);
@@ -330,6 +360,38 @@ export function syncPlayerFromToken(state, token) {
    Party panel
    -------------------------------------------------------------------------- */
 
+function signed(value) {
+  const number = Number(value) || 0;
+  return number >= 0 ? `+${number}` : String(number);
+}
+
+function identityLine(player) {
+  const raceClass = [player.race, player.class].filter(Boolean).join(" ");
+  return [player.playerName, raceClass, `Lv ${player.level || 1}`].filter(Boolean).join(" · ");
+}
+
+function abilityEffect(key, score) {
+  const modifier = abilityModifier(score);
+  switch (key) {
+    case "str":
+      return `Melee ${signed(modifier)} · Open doors ${openDoorsChance(score)}-in-6`;
+    case "int":
+      return `Bonus languages ${signed(languageBonus(score))} · ${literacyStatus(score)}`;
+    case "wis":
+      return `Magic saves ${signed(modifier)}`;
+    case "dex":
+      return `AAC ${signed(modifier)} · Missile ${signed(modifier)} · Initiative ${signed(modifier)}`;
+    case "con":
+      return `HP/HD ${signed(modifier)}`;
+    case "cha": {
+      const cha = charismaBonuses(score);
+      return `Reaction ${signed(cha.reaction)} · Retainers ${cha.maxRetainers} · Loyalty ${cha.loyalty}`;
+    }
+    default:
+      return "";
+  }
+}
+
 function formatWeight(value) {
   const number = Number(value);
   if (!Number.isFinite(number)) return "0";
@@ -365,7 +427,7 @@ export class PlayersUI {
       const player = this.players.find((candidate) => candidate.id === playerId);
       switch (action) {
         case "add-player": this.openPlayerForm(); break;
-        case "edit-player": this.openPlayerForm(player); break;
+        case "edit-player": this.openCharacterSheet(player); break;
         case "delete-player": this.deletePlayer(player); break;
         case "hp": this.changeHp(player, Number(actionEl.dataset.delta)); break;
         case "remove-condition": this.changeCondition(player, actionEl.dataset.condition, false); break;
@@ -436,6 +498,324 @@ export class PlayersUI {
       this.commit();
       toast(`${record.name} joined the party.`, "success", 2400);
     }
+  }
+
+  openCharacterSheet(player) {
+    if (!player) return;
+    if (document.body.classList.contains("player-view")) return;
+
+    const scoreOf = (key) => player.abilities?.[key] ?? 10;
+    const saveOf = (key, wis) => player.saves?.[key] ?? { base: 14, mod: 0, applyWis: wis };
+    const selectedToken = player.tokenId ?? "";
+    const tokenOptions = [
+      { value: "", label: "No token" },
+      ...this.state.tokens
+        .filter((token) => token.type === "player" || token.id === selectedToken)
+        .map((token) => ({ value: token.id, label: `${token.name}${token.hidden ? " (hidden)" : ""}` })),
+    ];
+
+    const field = (name, label, value, {
+      type = "text", min, max, step, half = false,
+    } = {}) => {
+      const attrs = [
+        type ? `type="${type}"` : "",
+        min !== undefined ? `min="${min}"` : "",
+        max !== undefined ? `max="${max}"` : "",
+        step !== undefined ? `step="${step}"` : "",
+      ].filter(Boolean).join(" ");
+      return `
+        <div class="form-field${half ? " half" : ""}">
+          <label for="sheet-${name}">${label}</label>
+          <input id="sheet-${name}" class="input" name="${name}" ${attrs} value="${escapeHtml(String(value ?? ""))}" />
+        </div>`;
+    };
+
+    const chipMarkup = (kind, values) => (
+      values.length
+        ? values.map((value, index) => `
+            <span class="sheet-chip">${escapeHtml(value)}<button type="button" class="chip-x" data-chip-remove="${kind}" data-chip-index="${index}" title="Remove ${escapeHtml(value)}">×</button></span>
+          `).join("")
+        : '<span class="inventory-empty">None</span>'
+    );
+
+    const abilityCells = ABILITY_KEYS.map((key) => `
+      <div class="ability-cell">
+        <label for="sheet-ability-${key}">${ABILITY_LABELS[key]}</label>
+        <input id="sheet-ability-${key}" class="input ability-score" type="number" name="ability-${key}" data-ability-input="${key}" min="3" max="18" step="1" value="${scoreOf(key)}" />
+        <div class="ability-mod" data-ability-mod="${key}">${signed(abilityModifier(scoreOf(key)))}</div>
+        <div class="ability-effect" data-ability-effect="${key}">${escapeHtml(abilityEffect(key, scoreOf(key)))}</div>
+      </div>
+    `).join("");
+
+    const saveRows = SAVE_DEFINITIONS.map(({ key, wis }) => {
+      const save = saveOf(key, wis);
+      const target = modifiedSaveTargetFor(save, { category: key, wis: scoreOf("wis") });
+      return `
+        <tr data-save-row="${key}">
+          <th scope="row">${escapeHtml(SAVE_LABELS[key] || key)}</th>
+          <td><input class="input save-input" type="number" name="save-${key}-base" data-save-base="${key}" min="1" max="20" step="1" value="${save.base}" /></td>
+          <td><input class="input save-input" type="number" name="save-${key}-mod" data-save-mod="${key}" min="-10" max="10" step="1" value="${save.mod}" /></td>
+          <td>${wis
+            ? `<label class="check-inline"><input type="checkbox" data-save-wis="${key}" ${save.applyWis !== false ? "checked" : ""} /> WIS</label>`
+            : '<span class="sheet-muted">—</span>'}</td>
+          <td class="save-target" data-save-target="${key}">${target}</td>
+        </tr>`;
+    }).join("");
+
+    const tokenSelect = `
+      <div class="form-field">
+        <label for="sheet-tokenId">Linked token</label>
+        <select id="sheet-tokenId" class="select" name="tokenId">
+          ${tokenOptions.map((option) => `<option value="${escapeHtml(option.value)}" ${option.value === selectedToken ? "selected" : ""}>${escapeHtml(option.label)}</option>`).join("")}
+        </select>
+      </div>`;
+
+    const dialog = document.createElement("dialog");
+    dialog.className = "modal sheet-modal";
+    dialog.innerHTML = `
+      <form class="sheet-form" novalidate>
+        <div class="modal-head">
+          <div class="modal-head-text">
+            <h2 class="modal-title">${escapeHtml(player.name)} — Character sheet</h2>
+            <p class="modal-sub">${escapeHtml(identityLine(player))}</p>
+          </div>
+          <button type="button" class="icon-btn modal-close" aria-label="Close">×</button>
+        </div>
+        <div class="modal-body sheet-body">
+          <p class="form-error" hidden></p>
+
+          <section class="sheet-section">
+            <h3 class="sheet-section-title">Identity &amp; progression</h3>
+            <div class="sheet-grid">
+              ${field("playerName", "Player name", player.playerName)}
+              ${field("name", "Character name", player.name)}
+              ${field("class", "Class", player.class)}
+              ${field("race", "Race", player.race)}
+              ${field("level", "Level", player.level, { type: "number", min: 1, max: 100000, step: 1 })}
+              ${field("xp", "Experience", player.xp, { type: "number", min: 0, max: 1000000000, step: 1 })}
+            </div>
+            <div class="sheet-grid two">
+              ${field("hpMax", "Max HP", player.hp.max, { type: "number", min: 1, max: 100000, step: 1 })}
+              ${field("hpCurrent", "Current HP", player.hp.current, { type: "number", min: 0, max: 100000, step: 1 })}
+              ${tokenSelect}
+            </div>
+            <div class="form-field">
+              <label for="sheet-notes">GM-only notes</label>
+              <textarea id="sheet-notes" class="textarea" name="notes" rows="2">${escapeHtml(player.notes ?? "")}</textarea>
+            </div>
+          </section>
+
+          <section class="sheet-section">
+            <h3 class="sheet-section-title">Languages <span class="sheet-hint" data-language-hint></span></h3>
+            <div class="chip-editor">
+              <div class="sheet-chips" data-chips="languages">${chipMarkup("languages", player.languages ?? [])}</div>
+              <div class="chip-add">
+                <input class="input" data-chip-input="languages" maxlength="40" placeholder="Add a language" aria-label="Add a language" />
+                <button type="button" class="btn btn-small" data-chip-add="languages">Add</button>
+              </div>
+            </div>
+          </section>
+
+          <section class="sheet-section">
+            <h3 class="sheet-section-title">Traits <span class="sheet-hint">Innate or racial abilities such as Infravision</span></h3>
+            <div class="chip-editor">
+              <div class="sheet-chips" data-chips="traits">${chipMarkup("traits", player.traits ?? [])}</div>
+              <div class="chip-add">
+                <input class="input" data-chip-input="traits" maxlength="40" placeholder="Add a trait" aria-label="Add a trait" />
+                <button type="button" class="btn btn-small" data-chip-add="traits">Add</button>
+              </div>
+            </div>
+          </section>
+
+          <section class="sheet-section">
+            <h3 class="sheet-section-title">Abilities</h3>
+            <div class="ability-grid">${abilityCells}</div>
+          </section>
+
+          <section class="sheet-section">
+            <h3 class="sheet-section-title">AAC (Ascending AC)</h3>
+            <div class="aac-row">
+              <div class="form-field">
+                <label for="sheet-ac">Base AAC</label>
+                <input id="sheet-ac" class="input" type="number" name="ac" min="0" max="30" step="1" value="${player.ac ?? 10}" />
+              </div>
+              <div class="aac-readout">
+                <span class="sheet-muted">Effective AAC</span>
+                <strong data-aac>${effectiveAac(player.ac, scoreOf("dex"))}</strong>
+                <span class="sheet-hint" data-aac-breakdown></span>
+              </div>
+              <button type="button" class="btn btn-small" data-action="unarmored">Base 10</button>
+            </div>
+            <p class="sheet-hint">AAC = stored base + DEX modifier. DEX applies even while armoured; the stored base is never rewritten automatically.</p>
+          </section>
+
+          <section class="sheet-section">
+            <h3 class="sheet-section-title">Saving throws</h3>
+            <table class="saves-table">
+              <thead>
+                <tr><th scope="col">Category</th><th scope="col">Base</th><th scope="col">Mod</th><th scope="col">WIS</th><th scope="col">Modified</th></tr>
+              </thead>
+              <tbody>${saveRows}</tbody>
+            </table>
+            <p class="sheet-hint">Roll d20 ≥ the modified target. WIS never modifies Death/Poison or Breath Weapon.</p>
+          </section>
+        </div>
+        <div class="modal-foot">
+          <button type="button" class="btn btn-quiet sheet-cancel">Cancel</button>
+          <button type="submit" class="btn btn-primary">Save sheet</button>
+        </div>
+      </form>
+    `;
+    document.body.appendChild(dialog);
+    dialog.showModal();
+
+    const form = dialog.querySelector("form");
+    const errorEl = dialog.querySelector(".form-error");
+    const chips = {
+      languages: [...(player.languages ?? [])],
+      traits: [...(player.traits ?? [])],
+    };
+    const input = (name) => form.elements.namedItem(name);
+    const readAbilities = () => {
+      const abilities = {};
+      for (const key of ABILITY_KEYS) abilities[key] = Number(input(`ability-${key}`)?.value) || 10;
+      return abilities;
+    };
+    const readSaves = () => {
+      const saves = {};
+      for (const { key, wis } of SAVE_DEFINITIONS) {
+        saves[key] = {
+          base: Number(input(`save-${key}-base`)?.value) || 14,
+          mod: Number(input(`save-${key}-mod`)?.value) || 0,
+          applyWis: wis ? Boolean(dialog.querySelector(`[data-save-wis="${key}"]`)?.checked) : false,
+        };
+      }
+      return saves;
+    };
+    const renderChips = (kind) => {
+      const target = dialog.querySelector(`[data-chips="${kind}"]`);
+      if (!target) return;
+      target.innerHTML = chipMarkup(kind, chips[kind]);
+    };
+    const addChip = (kind) => {
+      const inputEl = dialog.querySelector(`[data-chip-input="${kind}"]`);
+      const value = String(inputEl?.value ?? "").trim().replace(/\s+/g, " ").slice(0, 40);
+      if (!value) return;
+      if (!chips[kind].includes(value) && chips[kind].length < 20) chips[kind].push(value);
+      if (inputEl) inputEl.value = "";
+      renderChips(kind);
+    };
+    const refresh = () => {
+      const abilities = readAbilities();
+      for (const key of ABILITY_KEYS) {
+        const modEl = dialog.querySelector(`[data-ability-mod="${key}"]`);
+        const effectEl = dialog.querySelector(`[data-ability-effect="${key}"]`);
+        if (modEl) modEl.textContent = signed(abilityModifier(abilities[key]));
+        if (effectEl) effectEl.textContent = abilityEffect(key, abilities[key]);
+      }
+      const acBase = normalizeBaseAac(input("ac")?.value);
+      const dexMod = abilityModifier(abilities.dex);
+      const effective = dialog.querySelector("[data-aac]");
+      const breakdown = dialog.querySelector("[data-aac-breakdown]");
+      if (effective) effective.textContent = String(effectiveAac(acBase, abilities.dex));
+      if (breakdown) breakdown.textContent = `base ${acBase} + DEX ${signed(dexMod)}`;
+      const languageHint = dialog.querySelector("[data-language-hint]");
+      if (languageHint) {
+        languageHint.textContent = `Bonus languages ${signed(languageBonus(abilities.int))} · ${literacyStatus(abilities.int)}`;
+      }
+      const saves = readSaves();
+      for (const { key } of SAVE_DEFINITIONS) {
+        const cell = dialog.querySelector(`[data-save-target="${key}"]`);
+        if (cell) cell.textContent = String(modifiedSaveTargetFor(saves[key], { category: key, wis: abilities.wis }));
+      }
+    };
+    const close = () => {
+      if (dialog.open) dialog.close();
+      dialog.remove();
+    };
+    const showError = (message) => {
+      errorEl.textContent = message;
+      errorEl.hidden = false;
+    };
+
+    form.addEventListener("input", refresh);
+    form.addEventListener("change", refresh);
+    form.addEventListener("keydown", (event) => {
+      if (event.key !== "Enter") return;
+      const chipInput = event.target.closest("[data-chip-input]");
+      if (!chipInput) return;
+      event.preventDefault();
+      addChip(chipInput.dataset.chipInput);
+    });
+    dialog.addEventListener("click", (event) => {
+      if (event.target.closest(".modal-close") || event.target.closest(".sheet-cancel")) {
+        close();
+        return;
+      }
+      const add = event.target.closest("[data-chip-add]");
+      if (add) {
+        addChip(add.dataset.chipAdd);
+        return;
+      }
+      const remove = event.target.closest("[data-chip-remove]");
+      if (remove) {
+        const kind = remove.dataset.chipRemove;
+        chips[kind].splice(Number(remove.dataset.chipIndex), 1);
+        renderChips(kind);
+        return;
+      }
+      const unarmored = event.target.closest("[data-action='unarmored']");
+      if (unarmored) {
+        input("ac").value = "10";
+        refresh();
+        return;
+      }
+      if (event.target === dialog) {
+        const rect = dialog.getBoundingClientRect();
+        const inside = event.clientX >= rect.left && event.clientX <= rect.right
+          && event.clientY >= rect.top && event.clientY <= rect.bottom;
+        if (!inside) close();
+      }
+    });
+    dialog.addEventListener("cancel", (event) => {
+      event.preventDefault();
+      close();
+    });
+    form.addEventListener("submit", (event) => {
+      event.preventDefault();
+      const name = String(input("name")?.value ?? "").trim();
+      if (!name) {
+        showError("Character name is required.");
+        input("name")?.focus();
+        return;
+      }
+      const hpMax = Math.max(1, Math.round(Number(input("hpMax")?.value) || 1));
+      const hpCurrent = clamp(Math.round(Number(input("hpCurrent")?.value) || 0), 0, hpMax);
+      updatePlayer(this.state, player.id, {
+        playerName: String(input("playerName")?.value ?? "").trim(),
+        name,
+        class: String(input("class")?.value ?? "").trim(),
+        race: String(input("race")?.value ?? "").trim(),
+        level: Number(input("level")?.value) || 1,
+        xp: Number(input("xp")?.value) || 0,
+        ac: normalizeBaseAac(input("ac")?.value),
+        abilities: readAbilities(),
+        saves: readSaves(),
+        languages: chips.languages,
+        traits: chips.traits,
+        movement: { baseExploration: player.movement.baseExploration },
+        hp: { current: hpCurrent, max: hpMax },
+        tokenId: String(input("tokenId")?.value ?? ""),
+        notes: String(input("notes")?.value ?? ""),
+      });
+      syncPlayerToLinks(this.state, player);
+      this.commit();
+      close();
+      toast(`${name}'s character sheet saved.`, "success", 2200);
+    });
+
+    refresh();
+    requestAnimationFrame(() => input("playerName")?.focus());
   }
 
   async openItemForm(player) {
@@ -557,10 +937,11 @@ export class PlayersUI {
           <span class="player-badge" aria-hidden="true">P</span>
           <div class="player-ident">
             <strong class="player-name">${escapeHtml(player.name)}</strong>
+            <span class="player-sub player-ident-line">${escapeHtml(identityLine(player))}</span>
             <span class="player-sub">AAC ${aac} · ${formatWeight(load.used)} / ${formatWeight(load.max)} cn</span>
           </div>
           <div class="player-menu gm-only">
-            <button type="button" class="icon-btn" data-action="edit-player" title="Edit player" aria-label="Edit ${escapeHtml(player.name)}">✎</button>
+            <button type="button" class="icon-btn" data-action="edit-player" title="Open character sheet" aria-label="Open character sheet for ${escapeHtml(player.name)}">✎</button>
             <button type="button" class="icon-btn" data-action="delete-player" title="Remove player" aria-label="Remove ${escapeHtml(player.name)}">×</button>
           </div>
         </div>
