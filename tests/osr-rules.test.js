@@ -193,6 +193,10 @@ test("encumbered movement keeps exact 120-base bands", () => {
     bracket: "heavy", label: "Heavy", multiplier: 0.25,
     exploration: 30, combat: 10, overland: 6,
   });
+  assert.deepEqual(movementRates(120, 1601), {
+    bracket: "overloaded", label: "Overloaded", multiplier: 0,
+    exploration: 0, combat: 0, overland: 0,
+  });
 });
 
 test("encumbered movement keeps the exact .5 values for a 90-foot base", () => {

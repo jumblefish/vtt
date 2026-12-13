@@ -1805,3 +1805,34 @@ dialog.sheet-modal {
 .load-badge.medium { border-color: rgba(224, 151, 74, 0.5); color: #e2a35e; }
 .load-badge.heavy { border-color: rgba(208, 82, 75, 0.55); color: #f0a49d; }
 .load-badge.overloaded { border-color: rgba(208, 82, 75, 0.8); background: rgba(208, 82, 75, 0.12); color: #f0a49d; }
+
+/* Character sheet movement */
+.movement-config {
+  display: grid;
+  grid-template-columns: minmax(0, 220px) minmax(0, 1fr);
+  gap: 10px;
+  align-items: end;
+  margin-bottom: 8px;
+}
+.movement-load {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  min-height: 26px;
+  padding: 2px 0;
+}
+.movement-load strong { color: var(--text); font-size: 12px; }
+.movement-table { width: 100%; border-collapse: collapse; font-size: 11px; }
+.movement-table th, .movement-table td { padding: 5px; border-bottom: 1px solid #232b38; text-align: left; }
+.movement-table thead th {
+  font-size: 9px;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: var(--text-mute);
+}
+.movement-table tbody th { font-weight: 600; color: var(--text-dim); }
+.movement-table td { font-variant-numeric: tabular-nums; color: var(--text-mute); }
+.movement-table td:last-child { color: var(--gold-bright); font-weight: 700; }
+@media (max-width: 720px) {
+  .movement-config { grid-template-columns: 1fr; }
+}

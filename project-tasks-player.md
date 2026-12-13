@@ -4,7 +4,7 @@ Expansion tasks for `FEAT-13` (`src/players.js`) to support full Old-School Esse
 
 This document is ordered by implementation dependency rather than by feature grouping: the schema and migration land first, the player-window projection follows immediately, and only then does the UI consume the new fields. Every step ends with its own tests; the final step adds browser verification and documentation.
 
-**Current progress:** Steps 0–5 complete (2026-12-13). Next: Step 6 — movement rates and Party summary.
+**Current progress:** Steps 0–6 complete (2026-12-13). Next: Step 7 — verification, documentation, browser pass.
 
 ---
 
@@ -299,20 +299,22 @@ Acceptance criteria:
 
 ### Step 6 — US-8.5: Movement Rates and Party Summary
 
+**Status:** COMPLETE (2026-12-13) — exact Base vs. Encumbered table and active Party rates.
+
 **As a** GM,  
 **I want** Base and Encumbered rates for Overland, Exploration, and Combat,  
 **So that** exploration turns, combat movement, and travel match the load carried.
 
 Acceptance criteria:
 
-* [ ] **Base movement**: `baseExploration` default `120`, supports `90` and custom non-negative values.
-* [ ] **Base rates**: exploration = `baseExploration`; combat = `baseExploration / 3`; overland = `baseExploration / 5`.
-* [ ] **Bands, no rounding**: multipliers `1`, `0.75`, `0.5`, `0.25`, `0` applied exactly.
+* [x] **Base movement**: `baseExploration` default `120`, supports `90` and custom non-negative values.
+* [x] **Base rates**: exploration = `baseExploration`; combat = `baseExploration / 3`; overland = `baseExploration / 5`.
+* [x] **Bands, no rounding**: multipliers `1`, `0.75`, `0.5`, `0.25`, `0` applied exactly.
   * Base `120` (exploration / combat / overland): `120 / 40 / 24`; `90 / 30 / 18`; `60 / 20 / 12`; `30 / 10 / 6`; `0`.
   * Base `90` (exploration / combat / overland): `90 / 30 / 18`; `67.5 / 22.5 / 13.5`; `45 / 15 / 9`; `22.5 / 7.5 / 4.5`; `0`.
   * `.5` values are displayed, never rounded or truncated.
-* [ ] **UI**: sheet shows a 3-row Base vs. Encumbered comparison; Party card shows the active exploration/combat rates.
-* [ ] **Tests**: exact 120 and 90 band values, overload `0`, no rounding, live update after inventory changes.
+* [x] **UI**: sheet shows a 3-row Base vs. Encumbered comparison; Party card shows the active exploration/combat rates.
+* [x] **Tests**: exact 120 and 90 band values, overload `0`, no rounding, live update after inventory changes.
 
 ---
 
@@ -404,3 +406,13 @@ Acceptance criteria:
 - Tests: 266 unit tests pass; added inventory-edit metadata preservation, pickup bracket warning, drop bracket warning, and drop→pickup weight-transfer coverage.
 - Browser smoke: 4/4 — initial Unencumbered badge, editing weight/qty moves load to 700 cn / Medium, pickup of a 1000 cn anvil logs “Overloaded; movement 0” at 1700/1600, pin removed, no console errors. Screenshot reviewed.
 - Next: Step 6 — movement rates and Party summary.
+
+### 2026-12-13 — Step 6
+
+- Added a Movement section to the character sheet with an editable base exploration rate and a three-row Base vs. Encumbered table (exploration ft/turn, combat ft/round, overland mi/day), plus the current load and bracket badge.
+- Rates are computed with `baseMovementRates()` and `movementRates()` from `src/osr-rules.js`; no floor/ceil coercion, and `.5` values display exactly.
+- The Party card now shows the active exploration/combat rates with the current bracket, updating after edits to base movement or inventory weight.
+- `updatePlayer()` already clamps the base movement; the sheet now persists Its value instead of reusing the old one.
+- Tests: 266 unit tests pass; added 120-base overload zero rates and movement-update boundaries.
+- Browser smoke: 8/8 — 120/40/24 initial rates, live 90/30/18 base change, persisted base drives the Party card, 500 cn load renders 67.5/22.5/13.5 for a 90-base Light character, and 3200 cn renders 0/0 Overloaded; no console errors. Screenshot reviewed.
+- Next: Step 7 — verification, documentation, browser pass.

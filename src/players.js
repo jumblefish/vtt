@@ -8,13 +8,16 @@ import {
   SAVE_DEFINITIONS,
   SAVE_LABELS,
   abilityModifier,
+  baseMovementRates,
   charismaBonuses,
   effectiveAac,
   encumbranceState,
   languageBonus,
   literacyStatus,
   modifiedSaveTargetFor,
+  movementRates,
   normalizeBaseAac,
+  normalizeBaseExploration,
   openDoorsChance,
 } from "./osr-rules.js";
 import { confirmDialog, escapeHtml, openFormDialog, toast } from "./ui.js";
@@ -417,6 +420,14 @@ function formatWeight(value) {
   return Number.isInteger(number) ? String(number) : String(Number(number.toFixed(1)));
 }
 
+/** Display exact movement values without integer coercion; .5 values survive. */
+function formatRate(value) {
+  const number = Number(value);
+  if (!Number.isFinite(number)) return "0";
+  const rounded = Math.round(number * 100) / 100;
+  return String(rounded);
+}
+
 export class PlayersUI {
   constructor(store) {
     this.store = store;
@@ -670,6 +681,31 @@ export class PlayersUI {
           </section>
 
           <section class="sheet-section">
+            <h3 class="sheet-section-title">Movement <span class="sheet-hint">Exact rates; no rounding</span></h3>
+            <div class="movement-config">
+              <div class="form-field">
+                <label for="sheet-baseExploration">Base exploration (ft/turn)</label>
+                <input id="sheet-baseExploration" class="input" type="number" name="baseExploration" min="0" max="100000" step="1" value="${player.movement?.baseExploration ?? 120}" />
+              </div>
+              <div class="movement-load">
+                <span class="sheet-muted">Current load</span>
+                <strong data-movement-load></strong>
+                <span class="load-badge" data-movement-bracket></span>
+              </div>
+            </div>
+            <table class="movement-table">
+              <thead>
+                <tr><th scope="col">Rate</th><th scope="col">Base</th><th scope="col">Encumbered</th></tr>
+              </thead>
+              <tbody>
+                <tr><th scope="row">Exploration (ft/turn)</th><td data-base-exploration></td><td data-current-exploration></td></tr>
+                <tr><th scope="row">Combat (ft/round)</th><td data-base-combat></td><td data-current-combat></td></tr>
+                <tr><th scope="row">Overland (mi/day)</th><td data-base-overland></td><td data-current-overland></td></tr>
+              </tbody>
+            </table>
+          </section>
+
+          <section class="sheet-section">
             <h3 class="sheet-section-title">Saving throws</h3>
             <table class="saves-table">
               <thead>
@@ -748,6 +784,27 @@ export class PlayersUI {
         const cell = dialog.querySelector(`[data-save-target="${key}"]`);
         if (cell) cell.textContent = String(modifiedSaveTargetFor(saves[key], { category: key, wis: abilities.wis }));
       }
+      const baseExploration = normalizeBaseExploration(input("baseExploration")?.value);
+      const base = baseMovementRates(baseExploration);
+      const load = encumbranceState(player.inventory);
+      const current = movementRates(baseExploration, load.usedCn);
+      const setRate = (selector, value) => {
+        const cell = dialog.querySelector(selector);
+        if (cell) cell.textContent = formatRate(value);
+      };
+      setRate("[data-base-exploration]", base.exploration);
+      setRate("[data-base-combat]", base.combat);
+      setRate("[data-base-overland]", base.overland);
+      setRate("[data-current-exploration]", current.exploration);
+      setRate("[data-current-combat]", current.combat);
+      setRate("[data-current-overland]", current.overland);
+      const loadEl = dialog.querySelector("[data-movement-load]");
+      if (loadEl) loadEl.textContent = `${formatWeight(load.usedCn)} / ${formatWeight(load.capacityCn)} cn`;
+      const bracketEl = dialog.querySelector("[data-movement-bracket]");
+      if (bracketEl) {
+        bracketEl.textContent = current.label;
+        bracketEl.className = `load-badge ${current.bracket}`;
+      }
     };
     const close = () => {
       if (dialog.open) dialog.close();
@@ -823,7 +880,7 @@ export class PlayersUI {
         saves: readSaves(),
         languages: chips.languages,
         traits: chips.traits,
-        movement: { baseExploration: player.movement.baseExploration },
+        movement: { baseExploration: normalizeBaseExploration(input("baseExploration")?.value) },
         hp: { current: hpCurrent, max: hpMax },
         tokenId: String(input("tokenId")?.value ?? ""),
         notes: String(input("notes")?.value ?? ""),
@@ -934,6 +991,7 @@ export class PlayersUI {
 
   card(player) {
     const load = encumbrance(player);
+    const rates = movementRates(player.movement?.baseExploration, load.used);
     const aac = effectiveAac(player.ac, player.abilities?.dex ?? 10);
     const hpPct = player.hp.max > 0 ? clamp((player.hp.current / player.hp.max) * 100, 0, 100) : 0;
     const hpClass = player.hp.current <= 0 ? "is-dead" : hpPct <= 25 ? "is-critical" : hpPct <= 60 ? "is-wounded" : "";
@@ -966,6 +1024,7 @@ export class PlayersUI {
             <strong class="player-name">${escapeHtml(player.name)}</strong>
             <span class="player-sub player-ident-line">${escapeHtml(identityLine(player))}</span>
             <span class="player-sub">AAC ${aac} · ${formatWeight(load.used)} / ${formatWeight(load.max)} cn</span>
+            <span class="player-sub player-move">Move ${formatRate(rates.exploration)}' / ${formatRate(rates.combat)}' · ${rates.label}</span>
           </div>
           <div class="player-menu gm-only">
             <button type="button" class="icon-btn" data-action="edit-player" title="Open character sheet" aria-label="Open character sheet for ${escapeHtml(player.name)}">✎</button>

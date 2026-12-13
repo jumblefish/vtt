@@ -150,6 +150,11 @@ test("players can be added, updated, and removed", () => {
   assert.deepEqual(player.traits, ["Infravision"]);
   assert.deepEqual(player.languages, ["Common", "Dwarvish"]);
 
+  updatePlayer(state, player.id, { movement: { baseExploration: 90 } });
+  assert.deepEqual(player.movement, { baseExploration: 90 });
+  updatePlayer(state, player.id, { movement: { baseExploration: -5 } });
+  assert.equal(player.movement.baseExploration, 0, "base movement never goes negative");
+
   updatePlayer(state, player.id, { ac: 99 });
   assert.equal(player.ac, 30, "base AAC caps at 30");
 
