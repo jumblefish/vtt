@@ -1,35 +1,36 @@
-/* Player records, OSR slot encumbrance, linked-token sync, and the Party panel. */
+/* Player records, coin-weight encumbrance, linked-token sync, and the Party panel. */
 
-import { DEFAULT_MAX_SLOTS, clamp, uid } from "./core.js";
+import { clamp, uid } from "./core.js";
+import {
+  ABILITY_KEYS,
+  DEFAULT_BASE_EXPLORATION,
+  SAVE_DEFINITIONS,
+  effectiveAac,
+  encumbranceState,
+  normalizeBaseAac,
+} from "./osr-rules.js";
 import { confirmDialog, escapeHtml, openFormDialog, toast } from "./ui.js";
 
 export const CONDITION_PRESETS = [
-  "Poisoned", "Encumbered", "Darkvision", "Blinded", "Deafened", "Frightened", "Prone", "Exhausted",
+  "Poisoned", "Encumbered", "Blinded", "Deafened", "Frightened", "Prone", "Exhausted",
 ];
 
 /* --------------------------------------------------------------------------
    Encumbrance
    -------------------------------------------------------------------------- */
 
-/** Total slots carried: slot size times quantity. */
-export function usedSlots(player) {
-  const inventory = Array.isArray(player?.inventory) ? player.inventory : [];
-  return inventory.reduce(
-    (total, item) => total + (Number(item.slots) || 0) * (Number(item.qty) || 1),
-    0,
-  );
-}
-
-/** Slot capacity and the derived OSR encumbrance state. */
+/** Weight-based load summary for the Party card and sheet. */
 export function encumbrance(player) {
-  const max = Math.max(1, Math.round(Number(player?.maxSlots) || DEFAULT_MAX_SLOTS));
-  const used = Math.round(usedSlots(player) * 10) / 10;
+  const load = encumbranceState(player?.inventory);
   return {
-    used,
-    max,
-    ratio: used / max,
-    encumbered: used > max,
-    overloaded: used > max * 1.5,
+    used: load.usedCn,
+    max: load.capacityCn,
+    ratio: load.capacityCn > 0 ? load.usedCn / load.capacityCn : 0,
+    bracket: load.bracket,
+    label: load.label,
+    multiplier: load.multiplier,
+    encumbered: load.bracket !== "unencumbered",
+    overloaded: load.overloaded,
   };
 }
 
@@ -37,25 +38,87 @@ export function encumbrance(player) {
    Record management
    -------------------------------------------------------------------------- */
 
+function defaultSaves() {
+  const out = {};
+  for (const { key, wis } of SAVE_DEFINITIONS) {
+    out[key] = { base: 14, mod: 0, applyWis: wis };
+  }
+  return out;
+}
+
+function defaultAbilities() {
+  const out = {};
+  for (const key of ABILITY_KEYS) out[key] = 10;
+  return out;
+}
+
 export function createPlayerRecord({
   id = null,
+  playerName = "",
   name = "Adventurer",
-  ac = "",
-  maxSlots = DEFAULT_MAX_SLOTS,
+  class: className = "",
+  className: classNameOption = "",
+  race = "",
+  level = 1,
+  xp = 0,
+  ac = 10,
   hp = 10,
   tokenId = null,
+  abilities = {},
+  saves = null,
+  movement = {},
+  languages = null,
+  traits = [],
+  inventory = [],
+  spellSlots = {},
+  notes = "",
 } = {}) {
   const max = clamp(Math.round(Number(hp) || 10), 1, 100_000);
+  const scores = defaultAbilities();
+  for (const key of ABILITY_KEYS) {
+    if (abilities[key] !== undefined) scores[key] = clamp(Math.round(Number(abilities[key]) || 10), 3, 18);
+  }
+  const saveDefaults = defaultSaves();
+  if (saves && typeof saves === "object") {
+    for (const { key } of SAVE_DEFINITIONS) {
+      const entry = saves[key];
+      if (!entry || typeof entry !== "object") continue;
+      saveDefaults[key] = {
+        base: clamp(Math.round(Number(entry.base) || 14), 1, 20),
+        mod: clamp(Math.round(Number(entry.mod) || 0), -10, 10),
+        applyWis: key === "death" || key === "breath" ? false : entry.applyWis !== false,
+      };
+    }
+  }
+  const baseExploration = clamp(
+    Math.round(Number(movement.baseExploration ?? DEFAULT_BASE_EXPLORATION) || 0),
+    0,
+    100_000,
+  );
   return {
     id: id ?? uid("player"),
+    playerName: String(playerName).trim().slice(0, 120),
     name: String(name).trim().slice(0, 120) || "Adventurer",
+    class: String(className || classNameOption).trim().slice(0, 120),
+    race: String(race).trim().slice(0, 120),
+    level: clamp(Math.round(Number(level) || 1), 1, 100_000),
+    xp: clamp(Math.round(Number(xp) || 0), 0, 1_000_000_000),
     tokenId: tokenId || null,
     hp: { current: max, max },
-    ac: String(ac).trim().slice(0, 24),
-    maxSlots: clamp(Math.round(Number(maxSlots) || DEFAULT_MAX_SLOTS), 1, 99),
+    ac: normalizeBaseAac(ac),
     statusEffects: [],
-    inventory: [],
-    spellSlots: {},
+    traits: Array.isArray(traits)
+      ? [...new Set(traits.map((trait) => String(trait).trim()).filter(Boolean))].slice(0, 20)
+      : [],
+    spellSlots: { ...spellSlots },
+    abilities: scores,
+    saves: saveDefaults,
+    movement: { baseExploration },
+    languages: Array.isArray(languages)
+      ? [...new Set(languages.map((language) => String(language).trim()).filter(Boolean))].slice(0, 20)
+      : ["Alignment", "Common"],
+    inventory: Array.isArray(inventory) ? inventory : [],
+    notes: String(notes).slice(0, 4000),
   };
 }
 
@@ -79,10 +142,34 @@ export function updatePlayer(state, id, patch = {}) {
     const name = String(patch.name).trim().slice(0, 120);
     if (name) player.name = name;
   }
-  if (patch.ac !== undefined) player.ac = String(patch.ac).trim().slice(0, 24);
-  if (patch.maxSlots !== undefined) {
-    const raw = Number(patch.maxSlots);
-    player.maxSlots = clamp(Number.isFinite(raw) ? Math.round(raw) : DEFAULT_MAX_SLOTS, 1, 99);
+  if (patch.playerName !== undefined) player.playerName = String(patch.playerName).trim().slice(0, 120);
+  if (patch.className !== undefined || patch.class !== undefined) {
+    player.class = String(patch.className ?? patch.class ?? "").trim().slice(0, 120);
+  }
+  if (patch.race !== undefined) player.race = String(patch.race).trim().slice(0, 120);
+  if (patch.level !== undefined) player.level = clamp(Math.round(Number(patch.level) || 1), 1, 100_000);
+  if (patch.xp !== undefined) player.xp = clamp(Math.round(Number(patch.xp) || 0), 0, 1_000_000_000);
+  if (patch.ac !== undefined) player.ac = normalizeBaseAac(patch.ac);
+  if (patch.notes !== undefined) player.notes = String(patch.notes).slice(0, 4000);
+  if (patch.abilities && typeof patch.abilities === "object") {
+    for (const key of ABILITY_KEYS) {
+      if (patch.abilities[key] !== undefined) {
+        player.abilities[key] = clamp(Math.round(Number(patch.abilities[key]) || 10), 3, 18);
+      }
+    }
+  }
+  if (patch.movement && typeof patch.movement === "object" && patch.movement.baseExploration !== undefined) {
+    player.movement.baseExploration = clamp(
+      Math.round(Number(patch.movement.baseExploration) || 0),
+      0,
+      100_000,
+    );
+  }
+  if (Array.isArray(patch.languages)) {
+    player.languages = [...new Set(patch.languages.map((entry) => String(entry).trim()).filter(Boolean))].slice(0, 20);
+  }
+  if (Array.isArray(patch.traits)) {
+    player.traits = [...new Set(patch.traits.map((entry) => String(entry).trim()).filter(Boolean))].slice(0, 20);
   }
   if (patch.tokenId !== undefined) {
     const nextId = patch.tokenId || null;
@@ -90,8 +177,10 @@ export function updatePlayer(state, id, patch = {}) {
   }
   if (patch.hp && typeof patch.hp === "object") {
     const max = clamp(Math.round(Number(patch.hp.max ?? player.hp.max) || 1), 1, 100_000);
-    const current = clamp(Math.round(Number(patch.hp.current ?? player.hp.current) || 0), 0, max);
-    player.hp = { current, max };
+    player.hp = {
+      current: clamp(Math.round(Number(patch.hp.current ?? player.hp.current) || 0), 0, max),
+      max,
+    };
   }
   return player;
 }
@@ -133,24 +222,25 @@ export function removeCondition(state, id, condition) {
 }
 
 export function addInventoryItem(state, id, {
-  name, slots = 1, qty = 1, description = "",
-  itemId = null, onUseEffect = null, combinesWith = [],
+  name, weight = 0, qty = 1, notes = "", description = "",
+  itemId = null, onUseEffect = null, combinesWith = [], equipped = true,
 } = {}) {
   const player = state.players.find((candidate) => candidate.id === id);
   const itemName = String(name ?? "").trim().slice(0, 120);
   if (!player || !itemName) return null;
   if (player.inventory.length >= 100) return null;
+  const computedWeight = Number(weight);
   const item = {
     id: uid("item"),
-    name: itemName,
-    slots: Math.round(clamp(Number(slots) || 0, 0, 100) * 10) / 10,
-    qty: clamp(Math.round(Number(qty) || 1), 1, 999),
-    description: String(description ?? "").slice(0, 2000),
     itemId: typeof itemId === "string" && /^[A-Za-z0-9_-]{1,64}$/.test(itemId) ? itemId : null,
+    name: itemName,
+    qty: clamp(Math.round(Number(qty) || 1), 1, 999),
+    weight: clamp(Number.isFinite(computedWeight) ? computedWeight : 0, 0, 100_000),
+    equipped: equipped !== false,
     onUseEffect: ["light", "unlock", "consume"].includes(onUseEffect) ? onUseEffect : null,
     combinesWith: Array.isArray(combinesWith)
-      ? combinesWith.filter((entry) => typeof entry === "string").slice(0, 10)
-      : [],
+      ? combinesWith.filter((entry) => typeof entry === "string").slice(0, 10) : [],
+    notes: String(notes ?? description ?? "").slice(0, 2000),
   };
   player.inventory.push(item);
   return item;
@@ -240,9 +330,10 @@ export function syncPlayerFromToken(state, token) {
    Party panel
    -------------------------------------------------------------------------- */
 
-function formatSlots(value) {
-  const rounded = Math.round(Number(value) * 10) / 10;
-  return Number.isInteger(rounded) ? String(rounded) : rounded.toFixed(1);
+function formatWeight(value) {
+  const number = Number(value);
+  if (!Number.isFinite(number)) return "0";
+  return Number.isInteger(number) ? String(number) : String(Number(number.toFixed(1)));
 }
 
 export class PlayersUI {
@@ -306,15 +397,14 @@ export class PlayersUI {
     ];
     const values = await openFormDialog({
       title: player ? "Edit player" : "Add player",
-      subtitle: "Track HP, AC, conditions, and OSR slot capacity, and link a P-badge token.",
+      subtitle: "Track HP, AAC, conditions, and coin-weight encumbrance, and link a P-badge token.",
       submitLabel: player ? "Save player" : "Add player",
       fields: [
         { name: "name", label: "Name", type: "text", value: player?.name ?? "", required: true, autofocus: true, placeholder: "e.g. Aria" },
-        { name: "ac", label: "Armour class", type: "text", value: player?.ac ?? "", placeholder: "e.g. 12", half: true },
         {
-          name: "maxSlots", label: "Encumbrance slots", type: "number",
-          value: player?.maxSlots ?? DEFAULT_MAX_SLOTS, min: 1, max: 99, step: 1, half: true,
-          help: "Slot capacity; carrying more slots makes the PC encumbered.",
+          name: "ac", label: "Base AAC", type: "number",
+          value: player?.ac ?? 10, min: 0, max: 30, step: 1, half: true,
+          help: "Stored base armour/unarmoured AAC; DEX is applied on top.",
         },
         { name: "hpMax", label: "Max HP", type: "number", value: player?.hp.max ?? 10, min: 1, max: 100_000, step: 1, half: true },
         {
@@ -329,7 +419,6 @@ export class PlayersUI {
       updatePlayer(this.state, player.id, {
         name: values.name,
         ac: values.ac,
-        maxSlots: values.maxSlots,
         tokenId: values.tokenId,
         hp: { max: values.hpMax, current: Math.min(player.hp.current, Number(values.hpMax) || 1) },
       });
@@ -340,7 +429,6 @@ export class PlayersUI {
       const record = addPlayer(this.state, {
         name: values.name,
         ac: values.ac,
-        maxSlots: values.maxSlots,
         hp: values.hpMax,
         tokenId: values.tokenId,
       });
@@ -354,13 +442,13 @@ export class PlayersUI {
     if (!player) return;
     const values = await openFormDialog({
       title: `Add item for ${player.name}`,
-      subtitle: "Slots count toward OSR encumbrance; quantity multiplies the slot cost.",
+      subtitle: "Weight is in OSR coins (cn); quantity multiplies the carried weight.",
       submitLabel: "Add item",
       fields: [
         { name: "name", label: "Item", type: "text", value: "", required: true, autofocus: true, placeholder: "e.g. Rope (50 ft)" },
-        { name: "slots", label: "Slots each", type: "number", value: 1, min: 0, max: 100, step: 0.5, half: true },
+        { name: "weight", label: "Weight each (cn)", type: "number", value: 100, min: 0, max: 100_000, step: 1, half: true },
         { name: "qty", label: "Quantity", type: "number", value: 1, min: 1, max: 999, step: 1, half: true },
-        { name: "description", label: "Notes", type: "textarea", value: "", rows: 2 },
+        { name: "notes", label: "Notes", type: "textarea", value: "", rows: 2 },
       ],
     });
     if (!values) return;
@@ -417,7 +505,7 @@ export class PlayersUI {
       <div class="party-head">
         <div class="panel-head-text">
           <h2 class="panel-title"><span class="panel-title-icon" aria-hidden="true">⚑</span> Party &amp; Status</h2>
-          <p class="panel-sub">HP, AC, conditions, and OSR slot encumbrance</p>
+          <p class="panel-sub">HP, AAC, conditions, and coin-weight encumbrance</p>
         </div>
         <span class="badge">${this.players.length}</span>
       </div>
@@ -433,13 +521,14 @@ export class PlayersUI {
       <div class="empty-state">
         <div class="empty-state-icon" aria-hidden="true">⚑</div>
         <strong>No players yet</strong>
-        <p>Add each character to track HP, AC, conditions, inventory, and OSR encumbrance.</p>
+        <p>Add each character to track HP, AAC, conditions, inventory, and coin-weight encumbrance.</p>
       </div>
     `;
   }
 
   card(player) {
-    const slots = encumbrance(player);
+    const load = encumbrance(player);
+    const aac = effectiveAac(player.ac, player.abilities?.dex ?? 10);
     const hpPct = player.hp.max > 0 ? clamp((player.hp.current / player.hp.max) * 100, 0, 100) : 0;
     const hpClass = player.hp.current <= 0 ? "is-dead" : hpPct <= 25 ? "is-critical" : hpPct <= 60 ? "is-wounded" : "";
     const link = this.state.tokens.find((token) => token.id === player.tokenId);
@@ -452,7 +541,7 @@ export class PlayersUI {
       .map((item) => `
         <li data-item-id="${item.id}">
           <span class="inventory-name" title="${escapeHtml(item.name)}">${escapeHtml(item.name)}</span>
-          <span class="inventory-meta">×${item.qty} · ${formatSlots((Number(item.slots) || 0) * (Number(item.qty) || 1))} slot${(Number(item.slots) || 0) * (Number(item.qty) || 1) === 1 ? "" : "s"}</span>
+          <span class="inventory-meta">×${item.qty} · ${formatWeight((Number(item.weight) || 0) * (Number(item.qty) || 1))} cn</span>
           <button type="button" class="icon-btn chip-x gm-only" data-action="remove-item" data-item-id="${item.id}" title="Remove ${escapeHtml(item.name)}">×</button>
         </li>
       `)
@@ -468,7 +557,7 @@ export class PlayersUI {
           <span class="player-badge" aria-hidden="true">P</span>
           <div class="player-ident">
             <strong class="player-name">${escapeHtml(player.name)}</strong>
-            <span class="player-sub">AC ${escapeHtml(player.ac || "—")} · ${slots.used} / ${slots.max} slots</span>
+            <span class="player-sub">AAC ${aac} · ${formatWeight(load.used)} / ${formatWeight(load.max)} cn</span>
           </div>
           <div class="player-menu gm-only">
             <button type="button" class="icon-btn" data-action="edit-player" title="Edit player" aria-label="Edit ${escapeHtml(player.name)}">✎</button>
@@ -503,12 +592,12 @@ export class PlayersUI {
         <div class="player-block">
           <div class="player-block-title">
             <span>Encumbrance</span>
-            <span class="slot-count ${slots.encumbered ? "is-over" : ""}">${slots.used} / ${slots.max}</span>
+            <span class="slot-count ${load.encumbered ? "is-over" : ""}">${formatWeight(load.used)} / ${formatWeight(load.max)} cn</span>
           </div>
-          <div class="slot-track" role="progressbar" aria-label="${escapeHtml(player.name)} encumbrance" aria-valuemin="0" aria-valuemax="${slots.max}" aria-valuenow="${slots.used}">
-            <div class="slot-fill ${slots.encumbered ? "is-over" : ""}" style="width:${Math.min(100, slots.ratio * 100)}%"></div>
+          <div class="slot-track" role="progressbar" aria-label="${escapeHtml(player.name)} encumbrance" aria-valuemin="0" aria-valuemax="${load.max}" aria-valuenow="${load.used}">
+            <div class="slot-fill ${load.encumbered ? "is-over" : ""}" style="width:${Math.min(100, load.ratio * 100)}%"></div>
           </div>
-          ${slots.encumbered ? `<span class="condition-chip is-warn">${slots.overloaded ? "Overloaded" : "Encumbered"}</span>` : ""}
+          ${load.encumbered ? `<span class="condition-chip is-warn">${load.label}</span>` : ""}
           <ul class="inventory-list">
             ${inventory || '<li class="inventory-empty">No items carried.</li>'}
           </ul>

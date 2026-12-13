@@ -39,10 +39,12 @@ export function projectPlayerState(state) {
     .filter((item) => !item.tokenId || !hiddenTokenIds.has(item.tokenId))
     .map((item) => ({ ...item, notes: "" }));
 
-  const players = (state.players ?? []).map((player) => ({
-    ...deepClone(player),
-    tokenId: player.tokenId && hiddenTokenIds.has(player.tokenId) ? null : player.tokenId,
-  }));
+  const players = (state.players ?? []).map((player) => {
+    const projected = deepClone(player);
+    delete projected.notes;
+    projected.tokenId = player.tokenId && hiddenTokenIds.has(player.tokenId) ? null : player.tokenId;
+    return projected;
+  });
 
   return {
     schemaVersion: state.schemaVersion,

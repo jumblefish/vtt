@@ -63,7 +63,7 @@ test("hidden monsters, GM notes, and their combat entries never reach a player",
 test("the player projection keeps what players need", () => {
   const projected = projectPlayerState(loadableState());
 
-  assert.equal(projected.schemaVersion, 2);
+  assert.equal(projected.schemaVersion, 3);
   assert.equal(projected.meta.name, "Session 4 — The Boiling Lake");
   assert.equal(projected.timers.items.length, 3);
   assert.equal(projected.map.fog.ops.length, 3, "players need fog operations to render fog");

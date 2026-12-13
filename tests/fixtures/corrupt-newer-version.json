@@ -1,6 +1,6 @@
 {
   "app": "osr-remote-vtt",
-  "schemaVersion": 3,
+  "schemaVersion": 4,
   "state": {
     "timers": {
       "items": []

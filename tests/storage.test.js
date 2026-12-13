@@ -71,7 +71,7 @@ test("replaceState normalises, notifies, and autosaves", async () => {
   }
 
   store.replaceState(readFixture("session-v1-full.json").state);
-  assert.equal(store.state.schemaVersion, 2);
+  assert.equal(store.state.schemaVersion, 3);
   assert.equal(store.state.meta.name, "Session 4 — The Boiling Lake");
   assert.deepEqual(events, ["replaced", "timers", "map", "tokens", "combat", "notes", "audio"]);
 
@@ -89,6 +89,7 @@ test("restore reads and normalises the autosave record", async () => {
 
   const restored = await Store.restore({ backend, legacy: null });
 
+  assert.equal(restored.state.schemaVersion, 3, "a v2 autosave upgrades to v3");
   assert.equal(restored.source, "indexeddb");
   assert.equal(restored.state.meta.name, "Session 5 — The Ghoul Warrens");
   assert.equal(restored.state.players.length, 2);
@@ -101,7 +102,7 @@ test("restore migrates a v1 record to the current schema", async () => {
 
   const restored = await Store.restore({ backend, legacy: null });
 
-  assert.equal(restored.state.schemaVersion, 2);
+  assert.equal(restored.state.schemaVersion, 3);
   assert.equal(restored.state.timers.items.length, 3);
   assert.deepEqual(restored.state.players, []);
 });
@@ -138,12 +139,12 @@ test("a legacy localStorage session migrates into IndexedDB and is then cleared"
 
   assert.equal(restored.source, "legacy");
   assert.equal(restored.migrated, true);
-  assert.equal(restored.state.schemaVersion, 2);
+  assert.equal(restored.state.schemaVersion, 3);
   assert.equal(restored.state.timers.items.length, 3);
 
   const record = backend.lastRecord();
   assert.ok(record, "the session should now live in IndexedDB");
-  assert.equal(record.schemaVersion, 2);
+  assert.equal(record.schemaVersion, 3);
   assert.equal(record.state.meta.name, "Session 4 — The Boiling Lake");
   assert.equal(legacy.getItem(STORAGE_KEY), null, "legacy storage is cleared after verification");
   assert.deepEqual(backend.calls.map(([action]) => action), ["read", "write", "read"]);

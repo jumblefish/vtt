@@ -4,14 +4,20 @@ import { toast } from "./ui.js";
 import { SCHEMA_VERSION, createV2Defaults, migrateState } from "./migrations.js";
 import { AUTOSAVE_KEY, FUTURE_KEY_PREFIX, createIndexedDbBackend } from "./storage.js";
 import { calendarFor } from "./world-clock.js";
+import {
+  ABILITY_KEYS,
+  DEFAULT_BASE_EXPLORATION,
+  SAVE_DEFINITIONS,
+  normalizeBaseAac,
+} from "./osr-rules.js";
 
 export const APP_ID = "osr-remote-vtt";
 export { SCHEMA_VERSION };
 export const STORAGE_KEY = "osr-vtt.autosave.v1";
 export const TURN_SECONDS = 600;
 export const MAX_EXHAUSTION = 9;
-export const DEFAULT_MAX_SLOTS = 10;
 export const ITEM_EFFECTS = ["light", "unlock", "consume"];
+const WIS_SAVES = new Set(SAVE_DEFINITIONS.filter((save) => save.wis).map((save) => save.key));
 export const ROUND_SECONDS = 10;
 
 export const SIDE_LABELS = { party: "Party", monster: "Monsters" };
@@ -293,6 +299,15 @@ function normalizeFogOp(raw) {
   return null;
 }
 
+function itemWeight(raw) {
+  const hasWeight = raw.weight !== undefined
+    && raw.weight !== null
+    && !(typeof raw.weight === "string" && raw.weight.trim() === "");
+  if (hasWeight) return num(raw.weight, 0, 0, 100_000);
+  if (raw.slots !== undefined) return num(raw.slots, 1, 0, 100) * 100;
+  return 0;
+}
+
 function normalizeItemMetadata(raw) {
   if (!isObject(raw)) return null;
   const itemIdRaw = typeof raw.itemId === "string" ? raw.itemId : typeof raw.id === "string" ? raw.id : "";
@@ -306,7 +321,7 @@ function normalizeItemMetadata(raw) {
     isTakeable: bool(raw.isTakeable, false),
     combinesWith: stringList(raw.combinesWith, 10, 64),
     onUseEffect: ITEM_EFFECTS.includes(raw.onUseEffect) ? raw.onUseEffect : null,
-    slots: num(raw.slots, 1, 0, 100),
+    weight: itemWeight(raw),
     unlocked: bool(raw.unlocked, false),
   };
 }
@@ -444,8 +459,15 @@ function normalizeInventory(value) {
       const name = str(raw, "", 120).trim();
       if (name) {
         out.push({
-          id: safeId(null, "item"), name, slots: 1, description: "", qty: 1,
-          itemId: null, onUseEffect: null, combinesWith: [],
+          id: safeId(null, "item"),
+          itemId: null,
+          name,
+          qty: 1,
+          weight: 100,
+          equipped: true,
+          onUseEffect: null,
+          combinesWith: [],
+          notes: "",
         });
       }
       continue;
@@ -455,13 +477,14 @@ function normalizeInventory(value) {
     if (!name) continue;
     out.push({
       id: safeId(raw.id, "item"),
-      name,
-      slots: num(raw.slots, 1, 0, 100),
-      description: str(raw.description, "", 2000),
-      qty: int(raw.qty, 1, 1, 999),
       itemId: typeof raw.itemId === "string" && /^[A-Za-z0-9_-]{1,64}$/.test(raw.itemId) ? raw.itemId : null,
+      name,
+      qty: int(raw.qty, 1, 1, 999),
+      weight: itemWeight(raw),
+      equipped: bool(raw.equipped, true),
       onUseEffect: ITEM_EFFECTS.includes(raw.onUseEffect) ? raw.onUseEffect : null,
       combinesWith: stringList(raw.combinesWith, 10, 64),
+      notes: str(raw.notes ?? raw.description ?? "", "", 2000),
     });
   }
   return out;
@@ -478,20 +501,56 @@ function normalizeSpellSlots(value) {
   return out;
 }
 
+function normalizeAbilities(raw) {
+  const source = isObject(raw) ? raw : {};
+  const out = {};
+  for (const key of ABILITY_KEYS) out[key] = int(source[key], 10, 3, 18);
+  return out;
+}
+
+function normalizeSaves(raw) {
+  const source = isObject(raw) ? raw : {};
+  const out = {};
+  for (const { key } of SAVE_DEFINITIONS) {
+    const entry = isObject(source[key]) ? source[key] : {};
+    out[key] = {
+      base: int(entry.base, 14, 1, 20),
+      mod: int(entry.mod, 0, -10, 10),
+      applyWis: WIS_SAVES.has(key) ? bool(entry.applyWis, true) : false,
+    };
+  }
+  return out;
+}
+
 function normalizePlayer(raw) {
   if (!isObject(raw)) return null;
   const hp = isObject(raw.hp) ? raw.hp : {};
   const max = int(hp.max, 10, 1, 100_000);
+  const movement = isObject(raw.movement) ? raw.movement : {};
   return {
     id: safeId(raw.id, "player"),
+    playerName: str(raw.playerName, "", 120).trim(),
     name: str(raw.name, "Adventurer", 120).trim() || "Adventurer",
+    class: str(raw.class, "", 120).trim(),
+    race: str(raw.race, "", 120).trim(),
+    level: int(raw.level, 1, 1, 100_000),
+    xp: int(raw.xp, 0, 0, 1_000_000_000),
     tokenId: typeof raw.tokenId === "string" && /^[A-Za-z0-9_-]{1,96}$/.test(raw.tokenId) ? raw.tokenId : null,
     hp: { current: int(hp.current, max, 0, max), max },
-    ac: str(raw.ac, "", 24).trim(),
-    maxSlots: int(raw.maxSlots, DEFAULT_MAX_SLOTS, 1, 99),
+    ac: normalizeBaseAac(raw.ac),
     statusEffects: stringList(raw.statusEffects),
-    inventory: normalizeInventory(raw.inventory),
+    traits: stringList(raw.traits),
     spellSlots: normalizeSpellSlots(raw.spellSlots),
+    abilities: normalizeAbilities(raw.abilities),
+    saves: normalizeSaves(raw.saves),
+    movement: {
+      baseExploration: int(movement.baseExploration, DEFAULT_BASE_EXPLORATION, 0, 100_000),
+    },
+    languages: Array.isArray(raw.languages)
+      ? stringList(raw.languages, 20, 40)
+      : ["Alignment", "Common"],
+    inventory: normalizeInventory(raw.inventory),
+    notes: str(raw.notes, "", 4000),
   };
 }
 

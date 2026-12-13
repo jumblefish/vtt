@@ -27,7 +27,7 @@ function gameState() {
         items: [
           {
             id: "note_torch", x: 120, y: 100, text: "A burning torch", showToPlayers: true,
-            item: { itemId: "torch", name: "Torch", description: "A burning brand.", isTakeable: true, onUseEffect: "light", slots: 1 },
+            item: { itemId: "torch", name: "Torch", description: "A burning brand.", isTakeable: true, onUseEffect: "light", weight: 100 },
           },
           { id: "note_statue", x: 500, y: 500, text: "A stone statue", showToPlayers: true },
           { id: "note_secret", x: 110, y: 110, text: "A secret cache", showToPlayers: false },
@@ -44,10 +44,10 @@ function gameState() {
       hp: { current: 8, max: 8 },
       spellSlots: { "1": 2 },
       inventory: [
-        { id: "item_pole", name: "Pole", itemId: "pole", slots: 1, qty: 1, combinesWith: ["hook"] },
-        { id: "item_hook", name: "Hook", itemId: "hook", slots: 1, qty: 1, combinesWith: ["pole"] },
-        { id: "item_key", name: "Iron Key", itemId: "key", slots: 0, qty: 1, onUseEffect: "unlock" },
-        { id: "item_pole2", name: "Spare Pole", itemId: "pole", slots: 1, qty: 1 },
+        { id: "item_pole", name: "Pole", itemId: "pole", weight: 100, qty: 1, combinesWith: ["hook"] },
+        { id: "item_hook", name: "Hook", itemId: "hook", weight: 100, qty: 1, combinesWith: ["pole"] },
+        { id: "item_key", name: "Iron Key", itemId: "key", weight: 0, qty: 1, onUseEffect: "unlock" },
+        { id: "item_pole2", name: "Spare Pole", itemId: "pole", weight: 100, qty: 1 },
       ],
     }],
   });
@@ -163,7 +163,8 @@ test("pickup respects isTakeable and moves the item into the pack", () => {
   const torch = findInventoryItem(playerOf(state), "torch");
   assert.ok(torch);
   assert.equal(torch.itemId, "torch");
-  assert.equal(torch.slots, 1);
+  assert.equal(torch.weight, 100);
+  assert.equal("slots" in torch, false);
 });
 
 test("pickup requires a player and a takeable item", () => {
@@ -186,6 +187,7 @@ test("drop spawns a visible item pin at the acting token", () => {
   assert.equal(dropped.y, 100);
   assert.equal(dropped.showToPlayers, true);
   assert.equal(dropped.item.isTakeable, true);
+  assert.equal(dropped.item.weight, 100);
   assert.equal(playerOf(state).inventory.some((item) => item.id === "item_pole"), false);
   assert.equal(playerOf(state).inventory.some((item) => item.id === "item_pole2"), true,
     "the second pole stays in the pack");

@@ -112,7 +112,8 @@ If the GM window closes, a player window keeps showing the last snapshot it rece
 │   ├── timers-logic.js     pure tick, shift, and restart transitions
 │   ├── turn-tracker.js     pure dungeon-turn procedure and reminders
 │   ├── ruler.js            pure ruler and AoE template geometry
-│   ├── players.js          player records, encumbrance, and the Party panel
+│   ├── players.js          player records, weight encumbrance, and the Party panel
+│   ├── osr-rules.js        pure ability, AAC, save, weight, and movement rules
 │   ├── commands.js         command parser, item verbs, and the CLI panel
 │   ├── world-clock.js      calendar maths, phases, and lighting
 │   ├── weather.js          biome 2d6 tables and mechanical reminders
@@ -133,7 +134,7 @@ The saved file is a single object:
 ```json
 {
   "app": "osr-remote-vtt",
-  "schemaVersion": 2,
+  "schemaVersion": 3,
   "savedAt": "2026-12-01T19:00:00.000Z",
   "state": {
     "meta": { "name": "White Plume Mountain" },
@@ -163,11 +164,13 @@ Timer durations and remaining values are stored as integer seconds. UI conversio
 ### Schema versions
 
 `schemaVersion` is owned by `src/migrations.js`. Version 2 added the `players`,
-`dungeonTurn`, and `world` containers; later milestones fill them in without
-another version bump unless a field changes meaning.
+`dungeonTurn`, and `world` containers. Version 3 expanded player records with
+identity, abilities, saves, traits, spell slots, weighted inventory, and a
+stored base AC; the matching migration converts legacy slots to `cn`, moves
+`Infravision` to traits, and preserves each character's effective AC.
 
-- A v1 session file or autosave payload is migrated to v2 on load, with a toast
-  telling the GM when a file was upgraded.
+- A v1 or v2 session file or autosave payload is migrated to v3 on load, with a
+  toast telling the GM when a file was upgraded.
 - The current version is always written back; the app never saves as v1 again.
 - Files from a newer app are rejected with a clear message instead of guessed at.
   A newer autosave payload is first copied to `osr-vtt.autosave.v1.future-vN` so
@@ -224,6 +227,7 @@ network or a real browser profile, and storage tests install a Map-backed
 | `tests/ruler.test.js` | Distance and square/foot conversion, zoom independence, sphere/cone/line geometry, and label formatting. |
 | `tests/players.test.js` | Slot encumbrance thresholds, player management, conditions, inventory, token/combat HP and condition sync, and export round-trips. |
 | `tests/commands.test.js` | Verb parsing and aliases, target suggestions, all six handlers, recipes, spell slots and timers, logging, and export round-trips. |
+| `tests/osr-rules.test.js` | Ability/CHA modifiers, effective AAC with DEX, WIS-gated saves, weight brackets, exact movement bands, and literacy. |
 | `tests/world-clock.test.js` | Calendar presets and rollover, rewind clamping, phases, labels, lighting, and the sync toggle. |
 | `tests/weather.test.js` | 2d6 generation, all five biome tables, overrides, reminders, effect flags, and state clamping. |
 

@@ -1,4 +1,4 @@
-/* Player records: encumbrance, management, conditions, inventory, token sync. */
+/* Player records: weight encumbrance, management, conditions, inventory, sync. */
 
 import test from "node:test";
 import assert from "node:assert/strict";
@@ -18,7 +18,6 @@ import {
   syncPlayerFromToken,
   syncPlayerToLinks,
   updatePlayer,
-  usedSlots,
 } from "../src/players.js";
 import { createSessionSnapshot, parseSessionJson } from "../src/session.js";
 import { readFixture } from "./helpers/fixtures.js";
@@ -28,63 +27,114 @@ function baseState() {
 }
 
 function addAria(state) {
-  return addPlayer(state, { name: "Aria", ac: "12", hp: 8, maxSlots: 10, tokenId: "token_hero01" });
+  return addPlayer(state, {
+    name: "Aria",
+    playerName: "Alex",
+    className: "Fighter",
+    race: "Human",
+    level: 3,
+    xp: 4850,
+    ac: 12,
+    hp: 8,
+    tokenId: "token_hero01",
+    abilities: { dex: 16 },
+  });
 }
 
 /* --------------------------------------------------------------------------
    Encumbrance
    -------------------------------------------------------------------------- */
 
-test("used slots count slot size times quantity", () => {
+test("load is weight times quantity against 1600 cn", () => {
   const player = {
     inventory: [
-      { id: "a", name: "Rope", slots: 2, qty: 3 },
-      { id: "b", name: "Chalk", slots: 0.5, qty: 2 },
-      { id: "c", name: "Coin", slots: 0, qty: 900 },
+      { id: "a", name: "Rope", weight: 100, qty: 3 },
+      { id: "b", name: "Chalk", weight: 50, qty: 2 },
     ],
   };
-  assert.equal(usedSlots(player), 7);
-  assert.equal(usedSlots({}), 0);
+  assert.deepEqual(encumbrance(player), {
+    used: 400,
+    max: 1600,
+    ratio: 0.25,
+    bracket: "unencumbered",
+    label: "Unencumbered",
+    multiplier: 1,
+    encumbered: false,
+    overloaded: false,
+  });
+  assert.equal(encumbrance({}).used, 0);
 });
 
-test("encumbrance crosses thresholds at capacity and one and a half times it", () => {
-  const player = { maxSlots: 10, inventory: [{ id: "a", name: "Rope", slots: 7, qty: 1 }] };
-  assert.deepEqual(encumbrance(player), { used: 7, max: 10, ratio: 0.7, encumbered: false, overloaded: false });
+test("encumbrance crosses the light, heavy, and overload thresholds", () => {
+  const light = encumbrance({ inventory: [{ weight: 500, qty: 1 }] });
+  assert.equal(light.bracket, "light");
+  assert.equal(light.encumbered, true);
+  assert.equal(light.overloaded, false);
 
-  player.inventory[0].slots = 11;
-  assert.equal(encumbrance(player).encumbered, true);
-  assert.equal(encumbrance(player).overloaded, false);
+  const heavy = encumbrance({ inventory: [{ weight: 1600, qty: 1 }] });
+  assert.equal(heavy.bracket, "heavy");
+  assert.equal(heavy.multiplier, 0.25);
 
-  player.inventory[0].slots = 16;
-  assert.equal(encumbrance(player).overloaded, true);
-  assert.equal(encumbrance({ maxSlots: 0, inventory: [] }).max, 10, "an invalid capacity falls back");
+  const overloaded = encumbrance({ inventory: [{ weight: 1601, qty: 1 }] });
+  assert.equal(overloaded.bracket, "overloaded");
+  assert.equal(overloaded.overloaded, true);
+  assert.equal(overloaded.multiplier, 0);
 });
 
 /* --------------------------------------------------------------------------
    Records
    -------------------------------------------------------------------------- */
 
-test("a new player gets documented defaults", () => {
+test("a new player gets the v3 defaults", () => {
   const player = createPlayerRecord();
   assert.match(player.id, /^player_/);
+  assert.equal(player.playerName, "");
   assert.equal(player.name, "Adventurer");
+  assert.equal(player.class, "");
+  assert.equal(player.race, "");
+  assert.equal(player.level, 1);
+  assert.equal(player.xp, 0);
+  assert.equal(player.ac, 10);
   assert.deepEqual(player.hp, { current: 10, max: 10 });
-  assert.equal(player.ac, "");
-  assert.equal(player.maxSlots, 10);
   assert.deepEqual(player.statusEffects, []);
+  assert.deepEqual(player.traits, []);
   assert.deepEqual(player.inventory, []);
   assert.deepEqual(player.spellSlots, {});
+  assert.deepEqual(player.abilities, { str: 10, int: 10, wis: 10, dex: 10, con: 10, cha: 10 });
+  assert.deepEqual(player.saves.death, { base: 14, mod: 0, applyWis: false });
+  assert.deepEqual(player.saves.wands, { base: 14, mod: 0, applyWis: true });
+  assert.deepEqual(player.movement, { baseExploration: 120 });
+  assert.deepEqual(player.languages, ["Alignment", "Common"]);
+  assert.equal(player.notes, "");
+  assert.equal("maxSlots" in player, false);
 });
 
 test("players can be added, updated, and removed", () => {
   const state = baseState();
   const player = addAria(state);
   assert.equal(state.players.length, 1);
+  assert.equal(player.class, "Fighter");
+  assert.equal(player.abilities.dex, 16);
 
-  updatePlayer(state, player.id, { name: "  Aria the Bold  ", ac: "13", maxSlots: 0 });
+  updatePlayer(state, player.id, {
+    name: "  Aria the Bold  ",
+    playerName: " Alex ",
+    ac: "13",
+    level: 0,
+    xp: -10,
+    abilities: { dex: 99 },
+    notes: "Secret.",
+  });
   assert.equal(player.name, "Aria the Bold");
-  assert.equal(player.ac, "13");
-  assert.equal(player.maxSlots, 1, "capacity floors at one");
+  assert.equal(player.playerName, "Alex");
+  assert.equal(player.ac, 13);
+  assert.equal(player.level, 1);
+  assert.equal(player.xp, 0);
+  assert.equal(player.abilities.dex, 18);
+  assert.equal(player.notes, "Secret.");
+
+  updatePlayer(state, player.id, { ac: 99 });
+  assert.equal(player.ac, 30, "base AAC caps at 30");
 
   setPlayerHp(state, player.id, { current: 99 });
   assert.deepEqual(player.hp, { current: 8, max: 8 }, "current HP clamps to max");
@@ -118,20 +168,33 @@ test("conditions are cleaned, deduplicated, capped, and removable", () => {
   assert.equal(removeCondition(state, player.id, "Poisoned"), false);
 });
 
-test("inventory items require a name and clamp their numbers", () => {
+test("inventory items store weight and interactive metadata", () => {
   const state = baseState();
   const player = addAria(state);
 
   assert.equal(addInventoryItem(state, player.id, { name: "   " }), null);
-  const rope = addInventoryItem(state, player.id, { name: "Rope (50 ft)", slots: 1, qty: 2, description: "Hemp." });
+  const rope = addInventoryItem(state, player.id, {
+    name: "Rope (50 ft)",
+    weight: 100,
+    qty: 2,
+    notes: "Hemp.",
+    itemId: "rope",
+    combinesWith: ["hook"],
+    equipped: false,
+  });
   assert.ok(rope);
   assert.equal(rope.name, "Rope (50 ft)");
-  assert.equal(rope.slots, 1);
+  assert.equal(rope.weight, 100);
   assert.equal(rope.qty, 2);
+  assert.equal(rope.notes, "Hemp.");
+  assert.equal(rope.itemId, "rope");
+  assert.deepEqual(rope.combinesWith, ["hook"]);
+  assert.equal(rope.equipped, false);
+  assert.equal("slots" in rope, false);
   assert.match(rope.id, /^item_/);
 
-  const overload = addInventoryItem(state, player.id, { name: "Anvil", slots: 500, qty: 5000 });
-  assert.equal(overload.slots, 100);
+  const overload = addInventoryItem(state, player.id, { name: "Anvil", weight: 500_000, qty: 5000 });
+  assert.equal(overload.weight, 100_000);
   assert.equal(overload.qty, 999);
 
   assert.equal(removeInventoryItem(state, player.id, rope.id), true);
@@ -224,7 +287,8 @@ test("player records persist through export and re-import", () => {
   const player = addAria(state);
   setPlayerHp(state, player.id, { current: 6, max: 8 });
   addCondition(state, player.id, "Darkvision");
-  addInventoryItem(state, player.id, { name: "Torch", slots: 1, qty: 3 });
+  updatePlayer(state, player.id, { traits: ["Infravision"], notes: "GM only." });
+  addInventoryItem(state, player.id, { name: "Torch", weight: 100, qty: 3, notes: "Burns." });
   syncPlayerToLinks(state, player);
 
   const snapshot = createSessionSnapshot(state);
@@ -233,22 +297,43 @@ test("player records persist through export and re-import", () => {
   assert.equal(reparsed.players.length, 1);
   const restored = reparsed.players[0];
   assert.equal(restored.name, "Aria");
+  assert.equal(restored.playerName, "Alex");
   assert.deepEqual(restored.hp, { current: 6, max: 8 });
-  assert.equal(restored.ac, "12");
-  assert.equal(restored.maxSlots, 10);
+  assert.equal(restored.ac, 12);
+  assert.deepEqual(restored.traits, ["Infravision"]);
   assert.deepEqual(restored.statusEffects, ["Darkvision"]);
   assert.equal(restored.inventory[0].name, "Torch");
-  assert.equal(restored.inventory[0].qty, 3);
+  assert.equal(restored.inventory[0].weight, 100);
+  assert.equal(restored.inventory[0].notes, "Burns.");
   assert.equal(restored.tokenId, "token_hero01");
+  assert.equal(restored.notes, "GM only.");
+  assert.equal("maxSlots" in restored, false);
+  assert.equal("slots" in restored.inventory[0], false);
   assert.deepEqual(reparsed.tokens.find((token) => token.id === "token_hero01").statusEffects, ["Darkvision"]);
 });
 
-test("normalisation clamps slot capacity and keeps token conditions", () => {
+test("normalisation clamps v3 fields and drops legacy slots", () => {
   const state = normalizeState({
-    players: [{ name: "Aria", maxSlots: 500 }],
+    players: [{
+      name: "Aria",
+      maxSlots: 500,
+      ac: 99,
+      abilities: { dex: 1, str: 40 },
+      statusEffects: ["Prone", "Prone"],
+      traits: ["Infravision", "Infravision"],
+      inventory: [{ name: "Rope", slots: 2, qty: 1 }],
+    }],
     tokens: [{ id: "token_a", x: 1, y: 1, statusEffects: ["Prone", "Prone", "Frightened"] }],
   });
-  assert.equal(state.players[0].maxSlots, 99);
+  const player = state.players[0];
+  assert.equal("maxSlots" in player, false);
+  assert.equal(player.ac, 30);
+  assert.equal(player.abilities.dex, 3);
+  assert.equal(player.abilities.str, 18);
+  assert.deepEqual(player.statusEffects, ["Prone"]);
+  assert.deepEqual(player.traits, ["Infravision"]);
+  assert.equal(player.inventory[0].weight, 200);
+  assert.equal("slots" in player.inventory[0], false);
   assert.deepEqual(state.tokens[0].statusEffects, ["Prone", "Frightened"]);
 });
 
@@ -257,5 +342,5 @@ test("a migrated v1 session accepts new player records", () => {
   assert.deepEqual(state.players, []);
   const player = addAria(state);
   assert.equal(state.players[0], player);
-  assert.equal(encumbrance(player).max, 10);
+  assert.equal(encumbrance(player).max, 1600);
 });

@@ -35,7 +35,7 @@ Each of these must throw an `Error` with the message quoted below.
 | `corrupt-null.json` | `The file does not contain a session object.` |
 | `corrupt-missing-version.json` | `No schemaVersion found — this does not look like an OSR Remote VTT session file.` |
 | `corrupt-noninteger-version.json` | `The session schemaVersion is malformed.` |
-| `corrupt-newer-version.json` | `This session was created with a newer schema (v3); this app supports v2.` |
+| `corrupt-newer-version.json` | `This session was created with a newer schema (v4); this app supports v3.` |
 | `corrupt-version-zero.json` | `Unsupported session schema version v0.` |
 | `corrupt-foreign-app.json` | `That file belongs to a different application (some-other-vtt).` |
 | `corrupt-empty-state.json` | `The session file is missing its timers, map, tokens, and combat data.` |

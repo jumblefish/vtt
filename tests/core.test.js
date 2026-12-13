@@ -27,13 +27,13 @@ import {
 
 test("constants identify the app and the current schema", () => {
   assert.equal(APP_ID, "osr-remote-vtt");
-  assert.equal(SCHEMA_VERSION, 2);
+  assert.equal(SCHEMA_VERSION, 3);
   assert.equal(STORAGE_KEY, "osr-vtt.autosave.v1");
 });
 
 test("createDefaultState returns the documented empty table", () => {
   const state = createDefaultState();
-  assert.equal(state.schemaVersion, 2);
+  assert.equal(state.schemaVersion, 3);
   assert.equal(state.timers.paused, false);
   assert.deepEqual(state.timers.items, []);
   assert.equal(state.map.source.kind, "builtin");
@@ -57,7 +57,7 @@ test("createDefaultState returns the documented empty table", () => {
 test("normalizeState turns non-object input into a default state", () => {
   for (const input of [null, undefined, [], "nope", 42, true]) {
     const state = normalizeState(input);
-    assert.equal(state.schemaVersion, 2);
+    assert.equal(state.schemaVersion, 3);
     assert.deepEqual(state.tokens, []);
     assert.deepEqual(state.timers.items, []);
     assert.equal(state.map.source.key, "osr");
@@ -67,45 +67,72 @@ test("normalizeState turns non-object input into a default state", () => {
 test("schemaVersion is always forced to the current version", () => {
   // normalizeState is the internal sanitiser; the load pipeline rejects future
   // versions before this point (see tests/migration.test.js).
-  assert.equal(normalizeState({ schemaVersion: 9 }).schemaVersion, 2);
-  assert.equal(normalizeState({ schemaVersion: 0 }).schemaVersion, 2);
+  assert.equal(normalizeState({ schemaVersion: 9 }).schemaVersion, 3);
+  assert.equal(normalizeState({ schemaVersion: 0 }).schemaVersion, 3);
 });
 
 /* --------------------------------------------------------------------------
-   Schema version 2 sections
+   Player and world sections
    -------------------------------------------------------------------------- */
 
-test("players normalise with HP clamps and safe fields", () => {
+test("players normalise with v3 identity, AC, abilities, saves, and weights", () => {
   const state = normalizeState({
     tokens: [{ id: "token_aria", x: 1, y: 1, name: "Aria" }],
     players: [
       {
-        id: "player_aria", name: "  Aria  ", tokenId: "token_aria",
+        id: "player_aria", name: "  Aria  ", playerName: "  Alex  ", class: "Fighter", race: "Human",
+        level: 3, xp: 4850, tokenId: "token_aria",
         hp: { current: 99, max: 8 }, ac: " 12 ", statusEffects: ["Blessed", "Blessed", 7],
-        inventory: ["Torch", { id: "item_rope", name: "Rope", slots: 1, qty: 2 }],
+        traits: ["Infravision", "Infravision"], abilities: { dex: 16, str: 99 },
+        saves: { death: { base: 8, applyWis: true }, wands: { base: 9, applyWis: true } },
+        movement: { baseExploration: 90 }, languages: ["Common", "Common", "Dwarvish"],
+        inventory: [
+          "Torch",
+          { id: "item_rope", name: "Rope", slots: 1, qty: 2, description: "Hemp." },
+          { id: "item_coin", name: "Coin", weight: 0.5, qty: 10 },
+        ],
         spellSlots: { 1: 2, 2: 0, 10: 9 },
+        notes: "Secret.",
       },
-      { id: "player_bram", name: "Bram", tokenId: "token_gone", hp: { max: 0 } },
+      { id: "player_bram", name: "Bram", tokenId: "token_gone", hp: { max: 0 }, ac: "" },
       "not a player",
     ],
   });
 
   assert.equal(state.players.length, 2);
   const [aria, bram] = state.players;
+  assert.equal(aria.playerName, "Alex");
   assert.equal(aria.name, "Aria");
+  assert.equal(aria.class, "Fighter");
+  assert.equal(aria.race, "Human");
+  assert.equal(aria.level, 3);
+  assert.equal(aria.xp, 4850);
   assert.equal(aria.tokenId, "token_aria");
   assert.deepEqual(aria.hp, { current: 8, max: 8 });
-  assert.equal(aria.ac, "12");
+  assert.equal(aria.ac, 12, "string AAC becomes a number");
   assert.deepEqual(aria.statusEffects, ["Blessed"]);
-  assert.equal(aria.inventory.length, 2);
+  assert.deepEqual(aria.traits, ["Infravision"]);
+  assert.equal(aria.abilities.dex, 16);
+  assert.equal(aria.abilities.str, 18, "ability scores clamp to 18");
+  assert.equal(aria.saves.death.applyWis, false, "death never applies WIS");
+  assert.equal(aria.saves.wands.applyWis, true);
+  assert.equal(aria.saves.wands.base, 9);
+  assert.equal(aria.movement.baseExploration, 90);
+  assert.deepEqual(aria.languages, ["Common", "Dwarvish"]);
+  assert.equal(aria.inventory.length, 3);
   assert.equal(aria.inventory[0].name, "Torch");
-  assert.equal(aria.inventory[0].slots, 1);
-  assert.equal(aria.inventory[1].id, "item_rope");
-  assert.equal(aria.inventory[1].qty, 2);
+  assert.equal(aria.inventory[0].weight, 100, "legacy slot becomes 100 cn");
+  assert.equal(aria.inventory[1].weight, 100);
+  assert.equal(aria.inventory[1].notes, "Hemp.");
+  assert.equal(aria.inventory[2].weight, 0.5);
+  assert.equal("slots" in aria.inventory[1], false);
   assert.deepEqual(aria.spellSlots, { 1: 2, 2: 0 });
+  assert.equal(aria.notes, "Secret.");
 
   assert.equal(bram.tokenId, null, "a token link with no token is dropped");
   assert.deepEqual(bram.hp, { current: 1, max: 1 }, "max HP floors at 1");
+  assert.equal(bram.ac, 10, "empty AAC defaults to unarmoured 10");
+  assert.deepEqual(bram.languages, ["Alignment", "Common"]);
 });
 
 test("bad inventory entries are dropped and quantities clamp", () => {
@@ -118,7 +145,8 @@ test("bad inventory entries are dropped and quantities clamp", () => {
   assert.equal(state.players[0].inventory.length, 1);
   assert.equal(state.players[0].inventory[0].name, "Spike");
   assert.equal(state.players[0].inventory[0].qty, 999);
-  assert.equal(state.players[0].inventory[0].slots, 0);
+  assert.equal(state.players[0].inventory[0].weight, 0);
+  assert.equal("slots" in state.players[0].inventory[0], false);
 });
 
 test("dungeonTurn clamps its counters", () => {

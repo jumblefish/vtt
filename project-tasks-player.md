@@ -4,6 +4,8 @@ Expansion tasks for `FEAT-13` (`src/players.js`) to support full Old-School Esse
 
 This document is ordered by implementation dependency rather than by feature grouping: the schema and migration land first, the player-window projection follows immediately, and only then does the UI consume the new fields. Every step ends with its own tests; the final step adds browser verification and documentation.
 
+**Current progress:** Steps 0–2 complete (2026-12-12). Next: Step 3 — player-window projection and privacy.
+
 ---
 
 ## Architecture & Schema Contract (`schemaVersion: 3`)
@@ -114,6 +116,8 @@ With `DEX 12` (modifier `0`) this character's effective AAC is `16`. With `DEX 1
 
 ### Step 0 — Contract, Privacy Allow-List, and Baseline Fixtures
 
+**Status:** COMPLETE (2026-12-12).
+
 **Goal:** settle the field contract before changing code, and freeze the migration baseline.
 
 Tasks:
@@ -124,11 +128,20 @@ Tasks:
 4. Approve the public player-window allow-list: `playerName` and `xp` public; `notes` GM-only.
 5. Note the version fallout to handle in Step 2: `tests/fixtures/corrupt-newer-version.json` is currently schemaVersion `3` and must be retargeted to `4`; the fixtures README and all “supports v2” assertions change.
 
-**Exit:** the mapping below is reviewed and no production file has changed.
+**Frozen fixture expectation** (`tests/fixtures/session-v2-full.json`):
+
+| Player | v2 data | v3 expectation |
+| --- | --- | --- |
+| Aria | `ac: "12"`; `statusEffects: ["Blessed"]`; torch `slots: 1, qty: 3`; rope `slots: 1, qty: 1`; `spellSlots: { "1": 2, "2": 0 }` | base AC `12` and effective AC `12` (abilities default, DEX 10); status effects unchanged; `traits: []`; torch and rope `weight: 100` each (qty preserved, 400 cn total); spell slots preserved; no `maxSlots` or `slots` |
+| Bram | `ac: "14"`; `statusEffects: ["Poisoned", "Darkvision"]`; lantern `slots: 1`; `tokenId: "token_missing"` | base/effective AC `14`; status effects unchanged; lantern `weight: 100`; `tokenId: null` because the token does not exist; spell slots `{}` |
+
+**Exit:** the mapping above is reviewed against the fixture and no production file has changed.
 
 ---
 
 ### Step 1 — US-8.0: Pure OSR Rules Module
+
+**Status:** COMPLETE (2026-12-12) — `src/osr-rules.js` and `tests/osr-rules.test.js` (16 tests).
 
 **As a** maintainer,  
 **I want** every OSR calculation in one dependency-free module,  
@@ -136,8 +149,8 @@ Tasks:
 
 Acceptance criteria:
 
-* [ ] **Module**: `src/osr-rules.js` exports ability modifier lookup, effective AAC, saving-throw modification, coin-weight summation, load brackets, movement derivations, language bonus, and literacy. No DOM, storage, or state mutation.
-* [ ] **Ability modifiers** (clamped scores `3–18`, default `10`):
+* [x] **Module**: `src/osr-rules.js` exports ability modifier lookup, effective AAC, saving-throw modification, coin-weight summation, load brackets, movement derivations, language bonus, and literacy. No DOM, storage, or state mutation.
+* [x] **Ability modifiers** (clamped scores `3–18`, default `10`):
 
   | Score | Modifier | CHA reaction | Max retainers | Loyalty |
   | --- | --- | --- | --- | --- |
@@ -149,25 +162,27 @@ Acceptance criteria:
   | 16–17 | +2 | +1 | 6 | 9 |
   | 18 | +3 | +2 | 7 | 10 |
 
-* [ ] **Effective AAC**: `effectiveAac(ac, dex) = clamp(ac + dexAcMod(dex), 0, 30)`.
+* [x] **Effective AAC**: `effectiveAac(ac, dex) = clamp(ac + dexAcMod(dex), 0, 30)`.
   * DEX modifies armored AAC: base plate `16` with `DEX 16` (`+2`) → `18`; with `DEX 5` (`-2`) → `14`.
   * Unarmored base `10` with `DEX 16` → `12`; with `DEX 5` → `8`.
   * Stored base is never mutated by the helper.
-* [ ] **Saving throws**: `modified = clamp(base - (mod + (applyWis ? wisMod : 0)), 2, 20)`.
+* [x] **Saving throws**: `modified = clamp(base - (mod + (applyWis ? wisMod : 0)), 2, 20)`.
   * `death` and `breath` **never** receive WIS; their `applyWis` is forced `false` and the helper ignores any supplied WIS.
   * `wands`, `paralysis`, and `spells` apply WIS by default.
   * A `+2` WIS modifies a `wands` base `9` to `7`; the same WIS leaves `death` `8` and `breath` `13` unchanged.
-* [ ] **Weight/encumbrance**: `usedCn = Σ(qty × weight)`; brackets `0–400`, `401–600`, `601–800`, `801–1600`, `>1600` with movement multipliers `1`, `0.75`, `0.5`, `0.25`, `0`.
-* [ ] **Movement, no rounding**: `baseCombat = baseExploration / 3`, `baseOverland = baseExploration / 5`; bands multiply those values exactly.
+* [x] **Weight/encumbrance**: `usedCn = Σ(qty × weight)`; brackets `0–400`, `401–600`, `601–800`, `801–1600`, `>1600` with movement multipliers `1`, `0.75`, `0.5`, `0.25`, `0`.
+* [x] **Movement, no rounding**: `baseCombat = baseExploration / 3`, `baseOverland = baseExploration / 5`; bands multiply those values exactly.
   * Base `120` (exploration / combat / overland): `120' / 40' / 24 mi/day`; bands `90' / 30' / 18`, `60' / 20' / 12`, `30' / 10' / 6`, `0`.
   * Base `90` (exploration / combat / overland): `90' / 30' / 18 mi/day`; bands `67.5' / 22.5' / 13.5`, `45' / 15' / 9`, `22.5' / 7.5' / 4.5`, `0`.
   * No `floor`, `ceil`, or integer coercion in any rate or band; formatting shows `.5` values.
-* [ ] **Literacy/languages**: INT bonus languages `0–+3`; literacy thresholds `3–5` Illiterate, `6–8` Basic, `9–18` Literate.
-* [ ] **Tests** (`tests/osr-rules.test.js`): modifier boundaries (`3`, `8`, `9`, `12`, `13`, `18`), armored/unarmored AAC with positive and negative DEX, WIS exclusion on death/breath, save clamping, exact 90-base movement bands, weight brackets, literacy thresholds.
+* [x] **Literacy/languages**: INT bonus languages `0–+3`; literacy thresholds `3–5` Illiterate, `6–8` Basic, `9–18` Literate.
+* [x] **Tests** (`tests/osr-rules.test.js`): modifier boundaries (`3`, `8`, `9`, `12`, `13`, `18`), armored/unarmored AAC with positive and negative DEX, WIS exclusion on death/breath, save clamping, exact 90-base movement bands, weight brackets, literacy thresholds.
 
 ---
 
 ### Step 2 — US-8.6a: Schema v3 and Migration
+
+**Status:** COMPLETE (2026-12-12) — schema v3, v2→v3 migration, consumer updates, version fallout.
 
 **As a** maintainer,  
 **I want** v3 to land as one atomic schema and migration change,  
@@ -175,8 +190,8 @@ Acceptance criteria:
 
 Acceptance criteria:
 
-* [ ] **Version**: `SCHEMA_VERSION = 3` in `src/migrations.js`; register `2 -> 3`; the chain `1 -> 2 -> 3` works.
-* [ ] **Player normalization** (`src/core.js`): `sanitizePlayer()` normalizes:
+* [x] **Version**: `SCHEMA_VERSION = 3` in `src/migrations.js`; register `2 -> 3`; the chain `1 -> 2 -> 3` works.
+* [x] **Player normalization** (`src/core.js`): `sanitizePlayer()` normalizes:
   * `playerName` (string, default `""`), `name` (string, primary token/combat identifier), `class`/`race` (string, default `""`)
   * `level` (integer `>= 1`, default `1`), `xp` (integer `>= 0`, default `0`)
   * `ac` (integer base AAC clamped `0–30`, default `10`)
@@ -188,10 +203,10 @@ Acceptance criteria:
   * `languages` (deduplicated, default `["Alignment", "Common"]`)
   * `inventory` entries with `id`, `itemId`, `name`, `qty`, `weight`, `equipped`, `onUseEffect`, `combinesWith`, `notes`; **no `slots`**
   * `notes` (GM-only string, default `""`)
-* [ ] **Removed fields**: `player.maxSlots` and every `inventory[].slots` are gone after normalization.
-* [ ] **Migration transforms** (see table below): inventory slots → weight; map-pin/token `item.slots` → weight; numeric base AC back-solved from legacy effective AC; `Infravision` moved from `statusEffects` to `traits`; spell slots preserved; new defaults filled.
-* [ ] **Version fallout**: retarget `tests/fixtures/corrupt-newer-version.json` to schemaVersion `4`; update the fixtures README and every rejection message/assertion that says “supports v2”; keep `session-v2-full.json` frozen as the v2 fixture; update schema assertions across `tests/migration.test.js`, `tests/players.test.js`, `tests/session.test.js`, and `tests/storage.test.js`.
-* [ ] **Tests**: v1→v3 and v2→v3 lossless migration, removed fields absent, item metadata and spell slots preserved, `Infravision` in traits, effective AC unchanged by migration, export/re-import round-trip.
+* [x] **Removed fields**: `player.maxSlots` and every `inventory[].slots` are gone after normalization.
+* [x] **Migration transforms** (see table below): inventory slots → weight; map-pin/token `item.slots` → weight; numeric base AC back-solved from legacy effective AC; `Infravision` moved from `statusEffects` to `traits`; spell slots preserved; new defaults filled.
+* [x] **Version fallout**: retarget `tests/fixtures/corrupt-newer-version.json` to schemaVersion `4`; update the fixtures README and every rejection message/assertion that says “supports v2”; keep `session-v2-full.json` frozen as the v2 fixture; update schema assertions across `tests/migration.test.js`, `tests/players.test.js`, `tests/session.test.js`, and `tests/storage.test.js`.
+* [x] **Tests**: v1→v3 and v2→v3 lossless migration, removed fields absent, item metadata and spell slots preserved, `Infravision` in traits, effective AC unchanged by migration, export/re-import round-trip.
 
 #### Migration map (v2 → v3)
 
@@ -329,3 +344,26 @@ Acceptance criteria:
 - WIS never modifies Death/Poison or Breath Weapon saves.
 - `playerName` and `xp` reach the player window; `notes` never does.
 - No new runtime dependency; the zero-build, offline-first architecture is unchanged.
+
+---
+
+## Progress Log
+
+### 2026-12-12 — Step 0 and Step 1
+
+- Step 0 completed: v3 field names, privacy allow-list, the frozen `session-v2-full.json` baseline, and its expected v3 mapping are recorded above.
+- Step 1 completed: added `src/osr-rules.js` with ability/CHA modifiers, stored-base + effective AAC (DEX applies while armoured), WIS-gated saving throws, `cn` weight and load brackets, exact unrounded movement, and INT language/literacy rules.
+- Added `tests/osr-rules.test.js` (16 tests): modifier boundaries, CHA table, armoured/unarmoured AAC, death/breath WIS exclusion, save clamping, bracket boundaries, 120/90 movement bands including `.5` values, and literacy.
+- `node --test`: 256 tests, 256 pass.
+- Next: Step 2 — schema v3 and migration.
+
+### 2026-12-12 — Step 2
+
+- Bumped `SCHEMA_VERSION` to 3 and added the `2 -> 3` migration; the v1 chain now runs `1 -> 2 -> 3`.
+- Expanded `normalizePlayer()` with identity (`playerName`, class, race, level, xp), numeric base AAC, abilities, five saves (death/breath never apply WIS), movement, languages, traits, spell slots, weighted inventory, and GM-only notes.
+- Removed `maxSlots` and inventory `slots`; legacy slots convert to `weight = slots * 100` cn, and descriptions become inventory `notes`.
+- Migrated map-pin and token item metadata from `slots` to `weight`, preserved `spellSlots`, moved `Infravision` from status effects to traits, and back-solved legacy AC so the effective AAC is unchanged.
+- Adapted the player data API, Party card, item form, and command bar to weight-based items; the player projection no longer sends `notes`.
+- Retargeted `corrupt-newer-version.json` to v4 and updated fixtures README, session/schema assertions, and the README schema/version sections.
+- `node --test`: 260 tests, 260 pass. Browser smoke: 8/8 (v2 migration, Party AAC/cn, editor without maxSlots, weight-only item form, reload, player-notes privacy, no console errors).
+- Next: Step 3 — player-window projection and privacy (replace the interim `notes` deletion with the full public allow-list).

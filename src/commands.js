@@ -30,11 +30,11 @@ export const LIGHT_ITEMS = { torch: 3600, lantern: 14400, candle: 1800 };
 export const RECIPES = [
   {
     inputs: ["pole", "hook"],
-    output: { itemId: "grappling-hook", name: "Grappling Hook", slots: 1, description: "A pole and hook lashed together." },
+    output: { itemId: "grappling-hook", name: "Grappling Hook", weight: 100, notes: "A pole and hook lashed together." },
   },
   {
     inputs: ["rope", "hook"],
-    output: { itemId: "grappling-hook", name: "Grappling Hook", slots: 1, description: "A rope and hook ready to throw." },
+    output: { itemId: "grappling-hook", name: "Grappling Hook", weight: 100, notes: "A rope and hook ready to throw." },
   },
 ];
 
@@ -241,7 +241,7 @@ function failure(message) {
 function handleExamine(state, parsed, context) {
   const carried = findInventoryItem(context.player, parsed.target);
   if (carried) {
-    return success(`Examined ${carried.name}: ${carried.description || "Nothing unusual."}`);
+    return success(`Examined ${carried.name}: ${carried.notes || "Nothing unusual."}`);
   }
   const object = findMapItem(state, parsed.target, context);
   if (object) {
@@ -260,9 +260,9 @@ function handlePickup(state, parsed, context) {
   const name = metadata.name || object.name;
   addInventoryItem(state, context.player.id, {
     name,
-    slots: metadata.slots ?? 1,
+    weight: metadata.weight ?? 0,
     qty: 1,
-    description: metadata.description || "",
+    notes: metadata.description || "",
     itemId: metadata.itemId,
     onUseEffect: metadata.onUseEffect,
     combinesWith: metadata.combinesWith,
@@ -287,11 +287,11 @@ function handleDrop(state, parsed, context) {
     item: {
       itemId: item.itemId ?? null,
       name,
-      description: item.description ?? "",
+      description: item.notes ?? "",
       isTakeable: true,
       combinesWith: [...(item.combinesWith ?? [])],
       onUseEffect: item.onUseEffect ?? null,
-      slots: item.slots ?? 1,
+      weight: item.weight ?? 0,
       unlocked: false,
     },
     createdAt: nowIso(),
@@ -365,7 +365,7 @@ function handleUse(state, parsed, context) {
     if (!targetEntry.entity.item) {
       targetEntry.entity.item = {
         itemId: null, name: targetEntry.name, description: "", isTakeable: false,
-        combinesWith: [], onUseEffect: null, slots: 0, unlocked: false,
+        combinesWith: [], onUseEffect: null, weight: 0, unlocked: false,
       };
     }
     targetEntry.entity.item.unlocked = true;
