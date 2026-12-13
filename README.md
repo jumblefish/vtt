@@ -76,6 +76,8 @@ The command bar at the bottom of the screen resolves table actions for the chara
 
 The top bar shows the campaign clock (`Day 12 · 8:30 AM`) and the current weather. Click either pill to edit the date and calendar, toggle timer synchronisation or outdoor lighting, roll 2d6 weather for a biome, or override the condition. Both pills are visible in the player window; only the GM can open their editors.
 
+Open the Party tab and click the pencil on a character to edit their sheet: identity, class/race/level/XP, languages and traits, abilities, stored base AAC, five saving throws, and the movement table. Inventory weights and quantities are edited from the item rows; load and movement update immediately, and combat linking pre-fills effective AAC and DEX initiative.
+
 ### A note on player view
 
 The **GM / Players** toggle is a presentation mode in the same window; it hides GM-only UI but anyone at the GM's machine can switch back. **Launch player window** is the safer option: it opens a separate read-only window that follows the GM over `BroadcastChannel`, filters GM-only state before it leaves the GM window, mirrors pan and zoom, and never writes to the autosave. For remote play, share that window rather than screen-sharing the whole desktop.
@@ -113,7 +115,7 @@ If the GM window closes, a player window keeps showing the last snapshot it rece
 │   ├── timers-logic.js     pure tick, shift, and restart transitions
 │   ├── turn-tracker.js     pure dungeon-turn procedure and reminders
 │   ├── ruler.js            pure ruler and AoE template geometry
-│   ├── players.js          player records, weight encumbrance, and the Party panel
+│   ├── players.js          character sheet, player records, and the Party panel
 │   ├── osr-rules.js        pure ability, AAC, save, weight, and movement rules
 │   ├── commands.js         command parser, item verbs, and the CLI panel
 │   ├── world-clock.js      calendar maths, phases, and lighting
@@ -148,7 +150,28 @@ The saved file is a single object:
     "tokens": [],
     "combat": { "items": [], "log": [] },
     "audio": { "enabled": true, "volume": 0.6 },
-    "players": [],
+    "players": [
+      {
+        "id": "player_1", "playerName": "Alex", "name": "Aria", "class": "Fighter", "race": "Human",
+        "level": 3, "xp": 4850, "ac": 16,
+        "statusEffects": ["Blessed"], "traits": ["Infravision"], "spellSlots": { "1": 2 },
+        "abilities": { "str": 10, "int": 13, "wis": 16, "dex": 16, "con": 10, "cha": 10 },
+        "saves": {
+          "death": { "base": 8, "mod": 0, "applyWis": false },
+          "wands": { "base": 9, "mod": 0, "applyWis": true },
+          "paralysis": { "base": 10, "mod": 0, "applyWis": true },
+          "breath": { "base": 13, "mod": 0, "applyWis": false },
+          "spells": { "base": 12, "mod": 0, "applyWis": true }
+        },
+        "movement": { "baseExploration": 90 },
+        "languages": ["Alignment", "Common"],
+        "inventory": [
+          { "id": "item_1", "itemId": "torch", "name": "Torch", "qty": 3, "weight": 100,
+            "equipped": true, "onUseEffect": "light", "combinesWith": [], "notes": "60 min each" }
+        ],
+        "notes": ""
+      }
+    ],
     "dungeonTurn": { "count": 0, "wanderEvery": 2, "restEvery": 6 },
     "world": {
       "clock": { "year": 1, "month": 1, "day": 1, "hour": 8, "minute": 0 },
@@ -171,7 +194,10 @@ stored base AC; the matching migration converts legacy slots to `cn`, moves
 `Infravision` to traits, and preserves each character's effective AC.
 
 - A v1 or v2 session file or autosave payload is migrated to v3 on load, with a
-  toast telling the GM when a file was upgraded.
+  toast telling the GM when a file was upgraded. Version 3 player records carry
+  identity, abilities, five saves, traits, spell slots, weighted inventory, and
+  stored base AAC; the migration converts legacy slots to `cn`, moves
+  Infravision to traits, and preserves effective AC.
 - The current version is always written back; the app never saves as v1 again.
 - Files from a newer app are rejected with a clear message instead of guessed at.
   A newer autosave payload is first copied to `osr-vtt.autosave.v1.future-vN` so
@@ -220,13 +246,13 @@ network or a real browser profile, and storage tests install a Map-backed
 | `tests/session.test.js` | Snapshot envelope, the corrupt-file rejection matrix, bare-state payloads, and the autosave store including the quota path. |
 | `tests/timers.test.js` | Pure tick, bulk-shift, restart, and panel-summary transitions. |
 | `tests/timers-ui.test.js` | The timer panel driving those transitions through a real `Store` against a fake DOM. |
-| `tests/migration.test.js` | Frozen v1 fixtures through the v1 -> v2 migration, sequential-chain and rejection tests, and no-downgrade guarantees. |
-| `tests/storage.test.js` | Autosave records and serialised writes, restore and v1 -> v2 record migration, verified legacy migration, quota/transient failures, and a 50 MB+ session round-trip. |
+| `tests/migration.test.js` | Frozen v1/v2 fixtures through the v1 -> v2 -> v3 migration, AC/trait/spell-slot/weight conversions, sequential-chain and rejection tests, and no-downgrade guarantees. |
+| `tests/storage.test.js` | Autosave records and serialised writes, restore and v1 -> v3 record migration, verified legacy migration, quota/transient failures, and a 50 MB+ session round-trip. |
 | `tests/image-optimizer.test.js` | Map/portrait scaling limits, aspect preservation, WebP/JPEG/PNG format choice, transparency scanning, and the keep-or-replace decision. |
 | `tests/sync.test.js` | Player projection and GM-only filtering, asset dedupe/hydration, message ordering, role isolation, and unsupported-browser degradation. |
 | `tests/turn-tracker.test.js` | Turn reminder intervals, exhaustion clamping, the one-turn advance, expiries, and persistence through export. |
 | `tests/ruler.test.js` | Distance and square/foot conversion, zoom independence, sphere/cone/line geometry, and label formatting. |
-| `tests/players.test.js` | Slot encumbrance thresholds, player management, conditions, inventory, token/combat HP and condition sync, and export round-trips. |
+| `tests/players.test.js` | Weight/AAC/saves, effective AC and movement, identity/traits/languages, inventory edits, combat prefill, token/combat sync, and export round-trips. |
 | `tests/commands.test.js` | Verb parsing and aliases, target suggestions, all six handlers, recipes, spell slots and timers, logging, and export round-trips. |
 | `tests/osr-rules.test.js` | Ability/CHA modifiers, effective AAC with DEX, WIS-gated saves, weight brackets, exact movement bands, and literacy. |
 | `tests/world-clock.test.js` | Calendar presets and rollover, rewind clamping, phases, labels, lighting, and the sync toggle. |

@@ -4,7 +4,7 @@ Expansion tasks for `FEAT-13` (`src/players.js`) to support full Old-School Esse
 
 This document is ordered by implementation dependency rather than by feature grouping: the schema and migration land first, the player-window projection follows immediately, and only then does the UI consume the new fields. Every step ends with its own tests; the final step adds browser verification and documentation.
 
-**Current progress:** Steps 0–6 complete (2026-12-13). Next: Step 7 — verification, documentation, browser pass.
+**Status:** EPIC 8 COMPLETE (2026-12-13) — schema v3, player-window privacy, character sheet, weighted inventory, and exact movement are implemented and verified.
 
 ---
 
@@ -320,13 +320,15 @@ Acceptance criteria:
 
 ### Step 7 — Verification, Documentation, and Browser Pass
 
+**Status:** COMPLETE (2026-12-13) — 266 unit tests, 10/10 final browser checks, export/re-import verified.
+
 Acceptance criteria:
 
-* [ ] `node --test` green, including rules, migration, projection, players, commands, storage, and sync suites.
-* [ ] Browser pass: load a v2 session and confirm the lossless migration; edit identity/traits/abilities/saves; verify effective AAC with armored DEX; check weight/load and exact movement; open a player window and confirm public fields (`playerName`, `xp`, AAC, saves, load, rates) and absence of `notes`.
-* [ ] Session export/re-import and reload preserve every v3 field and drop `maxSlots`/`slots`.
-* [ ] README state-snapshot example and version policy updated to v3; execution log entry written.
-* [ ] No dependency added; no silent data loss.
+* [x] `node --test` green, including rules, migration, projection, players, commands, storage, and sync suites.
+* [x] Browser pass: load a v2 session and confirm the lossless migration; edit identity/traits/abilities/saves; verify effective AAC with armored DEX; check weight/load and exact movement; open a player window and confirm public fields (`playerName`, `xp`, AAC, saves, load, rates) and absence of `notes`.
+* [x] Session export/re-import and reload preserve every v3 field and drop `maxSlots`/`slots`.
+* [x] README state-snapshot example and version policy updated to v3; execution log entry written.
+* [x] No dependency added; no silent data loss.
 
 ---
 
@@ -416,3 +418,13 @@ Acceptance criteria:
 - Tests: 266 unit tests pass; added 120-base overload zero rates and movement-update boundaries.
 - Browser smoke: 8/8 — 120/40/24 initial rates, live 90/30/18 base change, persisted base drives the Party card, 500 cn load renders 67.5/22.5/13.5 for a 90-base Light character, and 3200 cn renders 0/0 Overloaded; no console errors. Screenshot reviewed.
 - Next: Step 7 — verification, documentation, browser pass.
+
+### 2026-12-13 — Step 7 (final verification)
+
+- `node --test`: 266 tests, 266 pass across rules, migration, projection, players, commands, storage, and sync.
+- Final browser pass 10/10: v2→v3 migration; sheet identity/traits/languages/abilities/saves; armoured DEX AAC 18; 90-base movement; 500 cn Light at 67.5/22.5/13.5; autosave reload; schema-v3 export with no `maxSlots`/`slots`; lossless re-import; player window received `playerName`, `xp`, traits, spell slots, base AAC, saves, load, and active rates; GM notes absent; no console errors.
+- Export/re-import comparison was field-for-field on the player array; the downloaded file retained every v3 field and no legacy slot fields.
+- Documentation updated: README state snapshot now includes a v3 player example, version policy describes the v1/v2→v3 path, testing notes reflect weight/AAC/saves and v3 migration, and the character sheet/movement are covered in the running-the-table notes.
+- No dependencies added. No data-loss paths found.
+
+**Epic 8 is complete.**
