@@ -4,7 +4,7 @@ Expansion tasks for `FEAT-13` (`src/players.js`) to support full Old-School Esse
 
 This document is ordered by implementation dependency rather than by feature grouping: the schema and migration land first, the player-window projection follows immediately, and only then does the UI consume the new fields. Every step ends with its own tests; the final step adds browser verification and documentation.
 
-**Current progress:** Steps 0–2 complete (2026-12-12). Next: Step 3 — player-window projection and privacy.
+**Current progress:** Steps 0–3 complete (2026-12-13). Next: Step 4 — character-sheet core.
 
 ---
 
@@ -227,17 +227,19 @@ Acceptance criteria:
 
 ### Step 3 — US-8.7: Player Window Projection and Privacy
 
+**Status:** COMPLETE (2026-12-13) — explicit public allow-list, derived AAC/load/movement, notes stripped.
+
 **As a** player,  
 **I want** the shared window to show the public character sheet without GM secrets,  
 **So that** the table sees AAC, saves, load, and movement while private notes stay with the GM.
 
 Acceptance criteria:
 
-* [ ] **Allow-list projection** (`src/sync.js`): projects `id`, `playerName`, `name`, `class`, `race`, `level`, `xp`, `tokenId` (nulled when the token is hidden), `hp`, base `ac`, `effectiveAac`, `statusEffects`, `traits`, `spellSlots`, `abilities`, `saves`, `movement`, `languages`, `inventory`, `usedCn`, and movement rates.
-* [ ] `playerName` and `xp` are explicitly public.
-* [ ] `notes` is never sent; any future GM-only player field defaults to private until added to the allow-list.
-* [ ] Derived values (`effectiveAac`, `usedCn`, rates) are computed with `src/osr-rules.js`, not duplicated in `sync.js`.
-* [ ] Tests: projection includes `playerName`/`xp`/`traits`/`spellSlots`, omits `notes`, nulls hidden token links, and keeps AAC/load consistent with the GM sheet.
+* [x] **Allow-list projection** (`src/sync.js`): projects `id`, `playerName`, `name`, `class`, `race`, `level`, `xp`, `tokenId` (nulled when the token is hidden), `hp`, base `ac`, `effectiveAac`, `statusEffects`, `traits`, `spellSlots`, `abilities`, `saves`, `movement`, `languages`, `inventory`, `usedCn`, and movement rates.
+* [x] `playerName` and `xp` are explicitly public.
+* [x] `notes` is never sent; any future GM-only player field defaults to private until added to the allow-list.
+* [x] Derived values (`effectiveAac`, `usedCn`, rates) are computed with `src/osr-rules.js`, not duplicated in `sync.js`.
+* [x] Tests: projection includes `playerName`/`xp`/`traits`/`spellSlots`, omits `notes`, nulls hidden token links, and keeps AAC/load consistent with the GM sheet.
 
 ---
 
@@ -367,3 +369,13 @@ Acceptance criteria:
 - Retargeted `corrupt-newer-version.json` to v4 and updated fixtures README, session/schema assertions, and the README schema/version sections.
 - `node --test`: 260 tests, 260 pass. Browser smoke: 8/8 (v2 migration, Party AAC/cn, editor without maxSlots, weight-only item form, reload, player-notes privacy, no console errors).
 - Next: Step 3 — player-window projection and privacy (replace the interim `notes` deletion with the full public allow-list).
+
+### 2026-12-13 — Step 3
+
+- Replaced the interim `notes` deletion with an explicit public allow-list in `src/sync.js`: identity (`playerName`, name, class, race, level, xp), token link, HP, stored base AC, effective AAC, status effects, traits, spell slots, abilities, saves, movement, languages, inventory, `usedCn`, and `movementRates`.
+- Derived values come from `src/osr-rules.js` (`effectiveAac`, `usedCn`, `movementRates`), not duplicated in `sync.js`; unknown player and item fields are omitted by construction.
+- Hidden token links are nulled; `notes` is absent from the projected object; the GM source state is untouched.
+- `tests/sync.test.js` gained an allow-list/privacy test covering public identity, traits, spell slots, armoured DEX AAC, 500 cn load, exact movement rates, hidden token links, unknown-field stripping, and no mutation.
+- Browser smoke: 6/6 — player window received `playerName`/`xp`/traits/spell slots/AAC, no GM notes or hidden fields, and the Party view rendered Aria's AAC 18, 400 cn load, conditions, and spell slots.
+- `node --test`: 261 tests, 261 pass.
+- Next: Step 4 — character-sheet core (identity/traits/languages, abilities/effective AAC, saves).

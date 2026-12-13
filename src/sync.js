@@ -5,6 +5,7 @@
    signature and rehydrates each snapshot. No backend, no polling. */
 
 import { deepClone } from "./core.js";
+import { ABILITY_KEYS, SAVE_KEYS, effectiveAac, movementRates, usedCn } from "./osr-rules.js";
 
 export const CHANNEL_NAME = "osr-vtt.sync";
 export const PROTOCOL_VERSION = 1;
@@ -13,6 +14,72 @@ export const PROTOCOL_VERSION = 1;
 export function assetSignature(dataUrl) {
   if (typeof dataUrl !== "string" || !dataUrl) return null;
   return `${dataUrl.length}:${dataUrl.slice(0, 64)}:${dataUrl.slice(-64)}`;
+}
+
+function projectInventoryItem(item) {
+  if (!item || typeof item !== "object") return null;
+  return {
+    id: item.id,
+    itemId: item.itemId ?? null,
+    name: item.name ?? "Item",
+    qty: Number(item.qty) || 1,
+    weight: Number(item.weight) || 0,
+    equipped: item.equipped !== false,
+    onUseEffect: item.onUseEffect ?? null,
+    combinesWith: Array.isArray(item.combinesWith) ? [...item.combinesWith] : [],
+    notes: item.notes ?? "",
+  };
+}
+
+/** One public player record. Derived values use the shared OSR rules module. */
+function projectPlayer(player, hiddenTokenIds) {
+  if (!player || typeof player !== "object") return null;
+  const inventory = Array.isArray(player.inventory)
+    ? player.inventory.map(projectInventoryItem).filter(Boolean)
+    : [];
+  const used = usedCn(inventory);
+  const baseExploration = Number(player.movement?.baseExploration) || 0;
+  const abilities = {};
+  for (const key of ABILITY_KEYS) abilities[key] = Number(player.abilities?.[key]) || 10;
+  const saves = {};
+  for (const key of SAVE_KEYS) {
+    const save = player.saves?.[key];
+    if (!save) continue;
+    saves[key] = { base: save.base, mod: save.mod, applyWis: Boolean(save.applyWis) };
+  }
+  const spellSlots = {};
+  if (player.spellSlots && typeof player.spellSlots === "object") {
+    for (const [level, count] of Object.entries(player.spellSlots)) {
+      if (/^[1-9]$/.test(level)) spellSlots[level] = Number(count) || 0;
+    }
+  }
+
+  return {
+    id: player.id,
+    playerName: player.playerName ?? "",
+    name: player.name ?? "Adventurer",
+    class: player.class ?? "",
+    race: player.race ?? "",
+    level: Number(player.level) || 1,
+    xp: Number(player.xp) || 0,
+    tokenId: player.tokenId && hiddenTokenIds.has(player.tokenId) ? null : (player.tokenId ?? null),
+    hp: {
+      current: Number(player.hp?.current) || 0,
+      max: Number(player.hp?.max) || 0,
+    },
+    ac: Number(player.ac) || 0,
+    effectiveAac: effectiveAac(player.ac, abilities.dex),
+    statusEffects: Array.isArray(player.statusEffects) ? [...player.statusEffects] : [],
+    traits: Array.isArray(player.traits) ? [...player.traits] : [],
+    spellSlots,
+    abilities,
+    saves,
+    movement: { baseExploration },
+    languages: Array.isArray(player.languages) ? [...player.languages] : [],
+    inventory,
+    usedCn: used,
+    movementRates: movementRates(baseExploration, used),
+  };
 }
 
 /**
@@ -39,12 +106,9 @@ export function projectPlayerState(state) {
     .filter((item) => !item.tokenId || !hiddenTokenIds.has(item.tokenId))
     .map((item) => ({ ...item, notes: "" }));
 
-  const players = (state.players ?? []).map((player) => {
-    const projected = deepClone(player);
-    delete projected.notes;
-    projected.tokenId = player.tokenId && hiddenTokenIds.has(player.tokenId) ? null : player.tokenId;
-    return projected;
-  });
+  const players = (state.players ?? [])
+    .map((player) => projectPlayer(player, hiddenTokenIds))
+    .filter(Boolean);
 
   return {
     schemaVersion: state.schemaVersion,

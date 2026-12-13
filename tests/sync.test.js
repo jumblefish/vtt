@@ -4,6 +4,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 
 import { normalizeState } from "../src/core.js";
+import { addInventoryItem, addPlayer } from "../src/players.js";
 import {
   PROTOCOL_VERSION,
   assetSignature,
@@ -58,6 +59,88 @@ test("hidden monsters, GM notes, and their combat entries never reach a player",
   assert.ok(!JSON.stringify(projected).toLowerCase().includes("ghoul"));
   assert.equal(projected.combat.log.length, 1, "the log line naming a hidden monster is dropped");
   assert.match(projected.combat.log[0].text, /party wins initiative/);
+});
+
+function stateWithPlayers() {
+  const state = loadableState();
+  const hero = addPlayer(state, {
+    name: "Aria",
+    playerName: "Alex",
+    className: "Fighter",
+    race: "Human",
+    level: 3,
+    xp: 4850,
+    ac: 16,
+    hp: 8,
+    tokenId: "token_hero01",
+    abilities: { dex: 16 },
+    traits: ["Infravision"],
+    notes: "GM-only player secret",
+    languages: ["Common"],
+    movement: { baseExploration: 120 },
+  });
+  hero.statusEffects = ["Blessed"];
+  hero.spellSlots = { "1": 2 };
+  addInventoryItem(state, hero.id, {
+    name: "Plate mail",
+    weight: 500,
+    qty: 1,
+    notes: "Stored AAC 16",
+    itemId: "plate-mail",
+  });
+  hero.inventory[0].gmOnlyItemField = "hidden item field";
+  hero.gmOnlyPlayerField = "hidden player field";
+  addPlayer(state, {
+    name: "Hidden hero",
+    playerName: "Sam",
+    tokenId: "token_hidden02",
+    notes: "GM-only hidden secret",
+  });
+  return { state, hero };
+}
+
+test("the player projection uses an explicit public allow-list", () => {
+  const { state, hero } = stateWithPlayers();
+  const projected = projectPlayerState(state);
+  const aria = projected.players[0];
+
+  assert.equal(aria.playerName, "Alex");
+  assert.equal(aria.xp, 4850);
+  assert.equal(aria.class, "Fighter");
+  assert.equal(aria.race, "Human");
+  assert.equal(aria.level, 3);
+  assert.deepEqual(aria.traits, ["Infravision"]);
+  assert.deepEqual(aria.statusEffects, ["Blessed"]);
+  assert.deepEqual(aria.spellSlots, { 1: 2 });
+  assert.deepEqual(aria.languages, ["Common"]);
+  assert.deepEqual(aria.abilities, { str: 10, int: 10, wis: 10, dex: 16, con: 10, cha: 10 });
+  assert.equal(aria.ac, 16, "stored base AAC is public");
+  assert.equal(aria.effectiveAac, 18, "armoured DEX is applied in the projection");
+  assert.equal(aria.usedCn, 500);
+  assert.deepEqual(aria.movementRates, {
+    bracket: "light",
+    label: "Light",
+    multiplier: 0.75,
+    exploration: 90,
+    combat: 30,
+    overland: 18,
+  });
+  assert.deepEqual(aria.saves.death, { base: 14, mod: 0, applyWis: false });
+  assert.deepEqual(aria.saves.wands, { base: 14, mod: 0, applyWis: true });
+  assert.equal(aria.inventory[0].weight, 500);
+  assert.equal(aria.inventory[0].notes, "Stored AAC 16");
+
+  assert.equal("notes" in aria, false, "GM-only notes are omitted, not blanked");
+  assert.equal("gmOnlyPlayerField" in aria, false, "unknown player fields are private by default");
+  assert.equal("gmOnlyItemField" in aria.inventory[0], false, "unknown item fields are private by default");
+  assert.equal(projected.players[1].tokenId, null, "a hidden token link is nulled");
+  assert.equal(hero.notes, "GM-only player secret", "the source state is not mutated");
+
+  const serialized = JSON.stringify(projected);
+  assert.equal(serialized.includes("GM-only player secret"), false);
+  assert.equal(serialized.includes("GM-only hidden secret"), false);
+  assert.equal(serialized.includes("hidden player field"), false);
+  assert.equal(serialized.includes("hidden item field"), false);
 });
 
 test("the player projection keeps what players need", () => {
