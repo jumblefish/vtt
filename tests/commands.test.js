@@ -18,6 +18,7 @@ import {
   suggestTargets,
 } from "../src/commands.js";
 import { createSessionSnapshot, parseSessionJson } from "../src/session.js";
+import { usedCn } from "../src/osr-rules.js";
 
 function gameState() {
   return normalizeState({
@@ -34,6 +35,10 @@ function gameState() {
           {
             id: "note_door", x: 130, y: 100, text: "An oak door", showToPlayers: true,
             item: { itemId: "door", name: "Oak Door", description: "Barred from the far side." },
+          },
+          {
+            id: "note_anvil", x: 120, y: 100, text: "A heavy anvil", showToPlayers: true,
+            item: { itemId: "anvil", name: "Anvil", description: "Barely liftable.", isTakeable: true, weight: 500 },
           },
         ],
       },
@@ -56,6 +61,7 @@ function gameState() {
 const PLAYER = "player_aria";
 const run = (state, text, actingPlayerId = PLAYER) => runCommand(state, text, { actingPlayerId });
 const playerOf = (state) => state.players[0];
+const encumbranceUsed = (state) => usedCn(playerOf(state).inventory);
 
 /* --------------------------------------------------------------------------
    Parsing
@@ -173,6 +179,39 @@ test("pickup requires a player and a takeable item", () => {
   const door = run(state, "pickup oak door");
   assert.equal(door.ok, false);
   assert.match(door.message, /cannot be picked up/);
+});
+
+test("pickup warns when the load bracket changes", () => {
+  const state = gameState();
+  const result = run(state, "pickup anvil");
+  assert.equal(result.ok, true);
+  assert.match(result.message, /Picked up Anvil/);
+  assert.match(result.message, /Medium/);
+  assert.match(result.message, /60'\/turn/);
+  assert.equal(encumbranceUsed(state), 800);
+});
+
+test("drop also reports a load bracket change", () => {
+  const state = gameState();
+  playerOf(state).inventory.push({
+    id: "item_chest", itemId: "chest", name: "Chest", qty: 1, weight: 1400,
+    equipped: true, onUseEffect: null, combinesWith: [], notes: "",
+  });
+  const result = run(state, "drop chest");
+  assert.equal(result.ok, true);
+  assert.match(result.message, /Dropped Chest/);
+  assert.match(result.message, /Unencumbered/);
+  assert.equal(encumbranceUsed(state), 300);
+});
+
+test("a dropped item keeps its weight and returns to the pack with it", () => {
+  const state = gameState();
+  assert.equal(run(state, "drop pole").ok, true);
+  const dropped = state.map.notes.items.find((note) => note.item?.itemId === "pole");
+  assert.equal(dropped.item.weight, 100);
+  assert.equal(run(state, "pickup pole").ok, true);
+  const pole = findInventoryItem(playerOf(state), "pole");
+  assert.equal(pole.weight, 100);
 });
 
 test("drop spawns a visible item pin at the acting token", () => {

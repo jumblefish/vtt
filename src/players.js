@@ -276,6 +276,25 @@ export function addInventoryItem(state, id, {
   return item;
 }
 
+export function updateInventoryItem(state, id, itemId, patch = {}) {
+  const player = state.players.find((candidate) => candidate.id === id);
+  const item = player?.inventory.find((entry) => entry.id === itemId);
+  if (!player || !item) return null;
+  if (patch.name !== undefined) {
+    const name = String(patch.name).trim().slice(0, 120);
+    if (name) item.name = name;
+  }
+  if (patch.weight !== undefined) {
+    item.weight = clamp(Number.isFinite(Number(patch.weight)) ? Number(patch.weight) : 0, 0, 100_000);
+  }
+  if (patch.qty !== undefined) {
+    item.qty = clamp(Math.round(Number(patch.qty) || 1), 1, 999);
+  }
+  if (patch.notes !== undefined) item.notes = String(patch.notes).slice(0, 2000);
+  if (patch.equipped !== undefined) item.equipped = Boolean(patch.equipped);
+  return item;
+}
+
 export function removeInventoryItem(state, id, itemId) {
   const player = state.players.find((candidate) => candidate.id === id);
   if (!player) return false;
@@ -432,6 +451,7 @@ export class PlayersUI {
         case "hp": this.changeHp(player, Number(actionEl.dataset.delta)); break;
         case "remove-condition": this.changeCondition(player, actionEl.dataset.condition, false); break;
         case "add-item": this.openItemForm(player); break;
+        case "edit-item": this.openItemForm(player, player.inventory.find((item) => item.id === actionEl.dataset.itemId)); break;
         case "remove-item": this.removeItem(player, actionEl.dataset.itemId); break;
         default: break;
       }
@@ -818,26 +838,32 @@ export class PlayersUI {
     requestAnimationFrame(() => input("playerName")?.focus());
   }
 
-  async openItemForm(player) {
+  async openItemForm(player, item = null) {
     if (!player) return;
+    const editing = Boolean(item);
     const values = await openFormDialog({
-      title: `Add item for ${player.name}`,
+      title: editing ? `Edit ${item.name}` : `Add item for ${player.name}`,
       subtitle: "Weight is in OSR coins (cn); quantity multiplies the carried weight.",
-      submitLabel: "Add item",
+      submitLabel: editing ? "Save item" : "Add item",
       fields: [
-        { name: "name", label: "Item", type: "text", value: "", required: true, autofocus: true, placeholder: "e.g. Rope (50 ft)" },
-        { name: "weight", label: "Weight each (cn)", type: "number", value: 100, min: 0, max: 100_000, step: 1, half: true },
-        { name: "qty", label: "Quantity", type: "number", value: 1, min: 1, max: 999, step: 1, half: true },
-        { name: "notes", label: "Notes", type: "textarea", value: "", rows: 2 },
+        { name: "name", label: "Item", type: "text", value: item?.name ?? "", required: true, autofocus: true, placeholder: "e.g. Rope (50 ft)" },
+        { name: "weight", label: "Weight each (cn)", type: "number", value: item?.weight ?? 100, min: 0, max: 100_000, step: 1, half: true },
+        { name: "qty", label: "Quantity", type: "number", value: item?.qty ?? 1, min: 1, max: 999, step: 1, half: true },
+        { name: "equipped", label: "Equipped", type: "checkbox", value: item?.equipped !== false, half: true, help: "Carried and ready to use." },
+        { name: "notes", label: "Notes", type: "textarea", value: item?.notes ?? "", rows: 2 },
       ],
     });
     if (!values) return;
-    if (!addInventoryItem(this.state, player.id, values)) {
+    if (editing) {
+      updateInventoryItem(this.state, player.id, item.id, values);
+      this.commit();
+      toast(`${values.name} updated.`, "info", 2200);
+    } else if (addInventoryItem(this.state, player.id, values)) {
+      this.commit();
+      toast(`Added ${values.name} to ${player.name}.`, "info", 2200);
+    } else {
       toast("Give the item a name first.", "warning", 3000);
-      return;
     }
-    this.commit();
-    toast(`Added ${values.name} to ${player.name}.`, "info", 2200);
   }
 
   changeHp(player, delta) {
@@ -922,7 +948,8 @@ export class PlayersUI {
         <li data-item-id="${item.id}">
           <span class="inventory-name" title="${escapeHtml(item.name)}">${escapeHtml(item.name)}</span>
           <span class="inventory-meta">×${item.qty} · ${formatWeight((Number(item.weight) || 0) * (Number(item.qty) || 1))} cn</span>
-          <button type="button" class="icon-btn chip-x gm-only" data-action="remove-item" data-item-id="${item.id}" title="Remove ${escapeHtml(item.name)}">×</button>
+          <button type="button" class="icon-btn chip-x gm-only" data-action="edit-item" data-item-id="${item.id}" title="Edit ${escapeHtml(item.name)}" aria-label="Edit ${escapeHtml(item.name)}">✎</button>
+          <button type="button" class="icon-btn chip-x gm-only" data-action="remove-item" data-item-id="${item.id}" title="Remove ${escapeHtml(item.name)}" aria-label="Remove ${escapeHtml(item.name)}">×</button>
         </li>
       `)
       .join("");
@@ -972,13 +999,12 @@ export class PlayersUI {
 
         <div class="player-block">
           <div class="player-block-title">
-            <span>Encumbrance</span>
+            <span>Encumbrance <span class="load-badge ${load.bracket}">${load.label}</span></span>
             <span class="slot-count ${load.encumbered ? "is-over" : ""}">${formatWeight(load.used)} / ${formatWeight(load.max)} cn</span>
           </div>
           <div class="slot-track" role="progressbar" aria-label="${escapeHtml(player.name)} encumbrance" aria-valuemin="0" aria-valuemax="${load.max}" aria-valuenow="${load.used}">
             <div class="slot-fill ${load.encumbered ? "is-over" : ""}" style="width:${Math.min(100, load.ratio * 100)}%"></div>
           </div>
-          ${load.encumbered ? `<span class="condition-chip is-warn">${load.label}</span>` : ""}
           <ul class="inventory-list">
             ${inventory || '<li class="inventory-empty">No items carried.</li>'}
           </ul>

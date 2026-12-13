@@ -17,6 +17,7 @@ import {
   setPlayerHp,
   syncPlayerFromToken,
   syncPlayerToLinks,
+  updateInventoryItem,
   updatePlayer,
 } from "../src/players.js";
 import { createSessionSnapshot, parseSessionJson } from "../src/session.js";
@@ -212,9 +213,27 @@ test("inventory items store weight and interactive metadata", () => {
   const overload = addInventoryItem(state, player.id, { name: "Anvil", weight: 500_000, qty: 5000 });
   assert.equal(overload.weight, 100_000);
   assert.equal(overload.qty, 999);
+  assert.equal(removeInventoryItem(state, player.id, overload.id), true);
+
+  const edited = updateInventoryItem(state, player.id, rope.id, {
+    name: "Rope (100 ft)",
+    weight: 150,
+    qty: 3,
+    notes: "Longer hemp.",
+    equipped: true,
+  });
+  assert.equal(edited.name, "Rope (100 ft)");
+  assert.equal(edited.weight, 150);
+  assert.equal(edited.qty, 3);
+  assert.equal(edited.notes, "Longer hemp.");
+  assert.equal(edited.equipped, true);
+  assert.equal(edited.itemId, "rope", "interactive metadata is preserved");
+  assert.deepEqual(edited.combinesWith, ["hook"]);
+  assert.equal(encumbrance(player).used, 450);
+  assert.equal(updateInventoryItem(state, player.id, "item_missing", { qty: 2 }), null);
 
   assert.equal(removeInventoryItem(state, player.id, rope.id), true);
-  assert.equal(player.inventory.length, 1);
+  assert.equal(player.inventory.length, 0);
   assert.equal(removeInventoryItem(state, player.id, "item_missing"), false);
 });
 

@@ -4,7 +4,7 @@ Expansion tasks for `FEAT-13` (`src/players.js`) to support full Old-School Esse
 
 This document is ordered by implementation dependency rather than by feature grouping: the schema and migration land first, the player-window projection follows immediately, and only then does the UI consume the new fields. Every step ends with its own tests; the final step adds browser verification and documentation.
 
-**Current progress:** Steps 0–4 complete (2026-12-13). Next: Step 5 — weight inventory, command bar, and map pins.
+**Current progress:** Steps 0–5 complete (2026-12-13). Next: Step 6 — movement rates and Party summary.
 
 ---
 
@@ -280,18 +280,20 @@ One sheet build: identity/progression/traits/languages, abilities and AAC, and s
 
 ### Step 5 — US-8.4: Weight Inventory, Command Bar, and Map Pins
 
+**Status:** COMPLETE (2026-12-13) — inline item edits, load badge, weight-based commands and pins.
+
 **As a** GM or player,  
 **I want** carried weight in `cn` and a live load total,  
 **So that** treasure and gear immediately affect encumbrance and movement.
 
 Acceptance criteria:
 
-* [ ] **Item schema**: `id`, `itemId`, `name`, `qty`, `weight`, `equipped`, `onUseEffect`, `combinesWith`, `notes`; no `slots` or `maxSlots`.
-* [ ] **Load calculation**: `Σ(qty × weight)` against `1600 cn`; display `{usedCn} / 1600 cn`, a bar, and a bracket badge (`Unencumbered`, `Light`, `Medium`, `Heavy`, `Overloaded`).
-* [ ] **Sheet/Party UI**: weight and quantity editable in the inventory list; load updates live.
-* [ ] **Command bar**: `pickup` and `drop` read/write `weight`, recalculate load, and append a warning when the bracket or `1600 cn` limit is crossed.
-* [ ] **Map pins/tokens**: their item payload uses `weight`; dropping creates a weighted, takeable pin; pickup carries the weight into inventory.
-* [ ] **Tests**: weight sums, bracket boundaries, metadata preservation, pickup/drop weight transfer, warning text.
+* [x] **Item schema**: `id`, `itemId`, `name`, `qty`, `weight`, `equipped`, `onUseEffect`, `combinesWith`, `notes`; no `slots` or `maxSlots`.
+* [x] **Load calculation**: `Σ(qty × weight)` against `1600 cn`; display `{usedCn} / 1600 cn`, a bar, and a bracket badge (`Unencumbered`, `Light`, `Medium`, `Heavy`, `Overloaded`).
+* [x] **Sheet/Party UI**: weight and quantity editable in the inventory list; load updates live.
+* [x] **Command bar**: `pickup` and `drop` read/write `weight`, recalculate load, and append a warning when the bracket or `1600 cn` limit is crossed.
+* [x] **Map pins/tokens**: their item payload uses `weight`; dropping creates a weighted, takeable pin; pickup carries the weight into inventory.
+* [x] **Tests**: weight sums, bracket boundaries, metadata preservation, pickup/drop weight transfer, warning text.
 
 ---
 
@@ -392,3 +394,13 @@ Acceptance criteria:
 - Tests: 263 unit tests pass; added open-doors coverage and combat-prefill coverage.
 - Browser smoke: 9/9 — sheet controls, live AAC/language/save calculations, trait/language chips, saved identity/abilities/saves/traits/languages, Party subtitle/AAC, combat prefill (18 AAC, +2 init), stored base unchanged, no console errors. Screenshot reviewed.
 - Next: Step 5 — weight inventory, command bar, and map pins.
+
+### 2026-12-13 — Step 5
+
+- Party inventory rows gained an edit action with weight, quantity, equipped, name, and notes fields; `updateInventoryItem()` clamps values and preserves `itemId`, `onUseEffect`, and `combinesWith`.
+- The Party encumbrance block now always shows a bracket badge (Unencumbered/Light/Medium/Heavy/Overloaded) alongside `used / 1600 cn` and the progress bar.
+- Command-bar pickup and drop read/write `weight`, recalculate load, and append a warning naming the new bracket and movement rates (or overload status) when a bracket is crossed.
+- Dropped items keep their weight on the map pin and return to the pack with that weight; pickup no longer removes a pin when the pack is full.
+- Tests: 266 unit tests pass; added inventory-edit metadata preservation, pickup bracket warning, drop bracket warning, and drop→pickup weight-transfer coverage.
+- Browser smoke: 4/4 — initial Unencumbered badge, editing weight/qty moves load to 700 cn / Medium, pickup of a 1000 cn anvil logs “Overloaded; movement 0” at 1700/1600, pin removed, no console errors. Screenshot reviewed.
+- Next: Step 6 — movement rates and Party summary.

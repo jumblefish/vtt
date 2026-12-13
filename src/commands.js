@@ -2,6 +2,7 @@
 
 import { uid, nowIso } from "./core.js";
 import { addInventoryItem } from "./players.js";
+import { MAX_CAPACITY_CN, encumbranceState, movementRates } from "./osr-rules.js";
 import { escapeHtml, toast } from "./ui.js";
 
 export const VERBS = ["examine", "pickup", "drop", "combine", "cast", "use"];
@@ -226,6 +227,21 @@ function removeMapEntity(state, entry) {
   }
 }
 
+function formatLoad(value) {
+  const number = Number(value);
+  if (!Number.isFinite(number)) return "0";
+  return Number.isInteger(number) ? String(number) : String(Number(number.toFixed(1)));
+}
+
+function loadChangeNote(player, before, after) {
+  if (after.bracket === before.bracket && !(after.overloaded && after.usedCn > before.usedCn)) return "";
+  if (after.overloaded) {
+    return ` Load ${formatLoad(after.usedCn)} / ${MAX_CAPACITY_CN} cn — Overloaded; movement 0.`;
+  }
+  const rates = movementRates(player.movement?.baseExploration, after.usedCn);
+  return ` Load ${formatLoad(after.usedCn)} / ${MAX_CAPACITY_CN} cn — ${after.label}; movement ${formatLoad(rates.exploration)}'/turn, ${formatLoad(rates.combat)}'/round, ${formatLoad(rates.overland)} mi/day.`;
+}
+
 function success(message, events = []) {
   return { ok: true, message, events };
 }
@@ -258,7 +274,8 @@ function handlePickup(state, parsed, context) {
 
   const metadata = object.item;
   const name = metadata.name || object.name;
-  addInventoryItem(state, context.player.id, {
+  const before = encumbranceState(context.player.inventory);
+  const added = addInventoryItem(state, context.player.id, {
     name,
     weight: metadata.weight ?? 0,
     qty: 1,
@@ -267,8 +284,11 @@ function handlePickup(state, parsed, context) {
     onUseEffect: metadata.onUseEffect,
     combinesWith: metadata.combinesWith,
   });
+  if (!added) return failure(`${context.player.name}'s pack is full.`);
+  const after = encumbranceState(context.player.inventory);
   removeMapEntity(state, object);
-  return success(`Picked up ${name}.`, ["players", "tokens", "notes", "map", "combat"]);
+  return success(`Picked up ${name}.${loadChangeNote(context.player, before, after)}`,
+    ["players", "tokens", "notes", "map", "combat"]);
 }
 
 function handleDrop(state, parsed, context) {
@@ -278,6 +298,7 @@ function handleDrop(state, parsed, context) {
   if (!context.token) return failure(`${context.player.name} needs a linked token to drop items on the map.`);
 
   const name = item.name;
+  const before = encumbranceState(context.player.inventory);
   state.map.notes.items.push({
     id: uid("note"),
     x: context.token.x,
@@ -297,7 +318,8 @@ function handleDrop(state, parsed, context) {
     createdAt: nowIso(),
   });
   consumeItem(context.player, item, 1);
-  return success(`Dropped ${name}.`, ["players", "notes"]);
+  const after = encumbranceState(context.player.inventory);
+  return success(`Dropped ${name}.${loadChangeNote(context.player, before, after)}`, ["players", "notes"]);
 }
 
 function itemKeys(item) {

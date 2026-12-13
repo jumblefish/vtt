@@ -1786,3 +1786,22 @@ dialog.sheet-modal {
   .sheet-grid, .sheet-grid.two, .ability-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .aac-row { grid-template-columns: 1fr; align-items: stretch; }
 }
+
+/* Inventory load badge */
+.load-badge {
+  display: inline-flex;
+  align-items: center;
+  margin-left: 5px;
+  padding: 1px 6px;
+  border: 1px solid #3a465a;
+  border-radius: 999px;
+  font-size: 8px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--text-mute);
+}
+.load-badge.light { border-color: rgba(224, 177, 92, 0.4); color: #d9b36a; }
+.load-badge.medium { border-color: rgba(224, 151, 74, 0.5); color: #e2a35e; }
+.load-badge.heavy { border-color: rgba(208, 82, 75, 0.55); color: #f0a49d; }
+.load-badge.overloaded { border-color: rgba(208, 82, 75, 0.8); background: rgba(208, 82, 75, 0.12); color: #f0a49d; }
