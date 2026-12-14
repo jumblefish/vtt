@@ -5,7 +5,7 @@ adventure games, delivered through Discord. Players type commands in a Discord
 channel; the GM's VTT window remains the authoritative state owner and the
 existing command system applies the actions.
 
-**Status:** IN_PROGRESS — STORY 9.1 complete (2026-12-14); next STORY 9.2.
+**Status:** IN_PROGRESS — STORY 9.1 and STORY 9.2 complete (2026-12-14); next STORY 9.3.
 **Primary constraint:** the browser app stays static, offline-first, and
 zero-dependency. The Discord/AI side runs as an optional local companion
 process, never as a hosted backend.
@@ -303,6 +303,8 @@ Tasks:
 
 ### STORY 9.2 — Traditional Zork-Style Command Parser
 
+**Status:** COMPLETE (2026-12-14) — parser, resolver, conversation memory, and message runner; 23 tests.
+
 **As a** Discord player,  
 **I want** to type natural classic-adventure phrasing,  
 **So that** I can interact with the VTT without remembering exact command syntax.
@@ -312,35 +314,35 @@ Tasks:
 
 Tasks:
 
-* [ ] **T9.2.1** Tokenizer/normalizer: lowercase, punctuation, quoted phrases,
+* [x] **T9.2.1** Tokenizer/normalizer: lowercase, punctuation, quoted phrases,
   whitespace, length cap (500 chars), command separators (`;`, `.`, `then`), and
   a maximum of four commands per message.
-* [ ] **T9.2.2** Synonym table: `take/get/grab → pickup`, `drop/discard/put down →
+* [x] **T9.2.2** Synonym table: `take/get/grab → pickup`, `drop/discard/put down →
   drop`, `look/look at/examine/x → examine`, `inventory/i/inv → inventory`,
   `combine/craft → combine`, `cast/invoke → cast`, `use/apply → use`,
   `unlock X with Y → use Y on X`, `light X → use X`, `status/stats → status`,
   `whoami → whoami`, `help/? → help`.
-* [ ] **T9.2.3** Grammar: `verb`, `verb direct`, `verb direct prep indirect`, and
+* [x] **T9.2.3** Grammar: `verb`, `verb direct`, `verb direct prep indirect`, and
   reordered `verb prep direct`; strip articles (`the`, `a`, `an`) and possessives
   (`my`, `your`) from object phrases.
-* [ ] **T9.2.4** Object lists: `take torch and rope`, `drop torch and rope`;
+* [x] **T9.2.4** Object lists: `take torch and rope`, `drop torch and rope`;
   `take all` consumes visible takeable objects in deterministic order; `drop all`
   drops carried items when a linked token exists. Report partial failures.
-* [ ] **T9.2.5** Pronouns: `it`, `him`, `her`, `them` resolve against the last
+* [x] **T9.2.5** Pronouns: `it`, `him`, `her`, `them` resolve against the last
   referenced object for that Discord user, with a 10-minute in-memory TTL and
   validation that the target still exists/remains visible. No cross-user reuse.
-* [ ] **T9.2.6** Deterministic target resolution over inventory + player-visible
+* [x] **T9.2.6** Deterministic target resolution over inventory + player-visible
   nearby map items: exact match first, then prefix, then substring. If more than
   one candidate remains, return an `ambiguous` result with a short numbered list;
   never pick a hidden object.
-* [ ] **T9.2.7** Return a structured `ParseResult` with intent, unresolved raw
+* [x] **T9.2.7** Return a structured `ParseResult` with intent, unresolved raw
   objects, ambiguity candidates, and a stable error category. Distinguish
   `unknown-verb` (AI-eligible) from `ambiguous-target`/`missing-target` (not
   AI-eligible).
-* [ ] **T9.2.8** Unsupported classic verbs (`go`, `open`, `close`, `attack`, `talk`,
+* [x] **T9.2.8** Unsupported classic verbs (`go`, `open`, `close`, `attack`, `talk`,
   `wait`, etc.) get a concise message naming currently available actions and an
   optional suggestion; do not invent movement or room semantics.
-* [ ] **T9.2.9** Unit tests: all synonyms, articles/quotes, prepositions and
+* [x] **T9.2.9** Unit tests: all synonyms, articles/quotes, prepositions and
   reordering, pronouns, lists/all, multi-command sequences, ambiguity (no
   mutation), stale pronoun, hidden-object exclusion, unsupported verbs, input
   limits, and AI-fallback category selection.
@@ -640,6 +642,7 @@ src/discord/
   settings-ui.js         GM Discord settings/status/mapping dialog
   bridge-client.js       browser SSE fetch client, queue, reconnect, AI proxy call
   conversation.js        per-user short-lived pronoun memory
+  message-runner.js      parse → resolve → execute a full message, stop on first failure
 
 tools/discord-bot/
   main.js                process startup, config, Discord + bridge + AI wiring
@@ -729,3 +732,31 @@ Existing files touched: `src/main.js` (GM bridge initialization), `src/commands.
   complete verb list.
 - `node --test`: 279 tests, 279 pass.
 - Next: STORY 9.2 — traditional Zork-style command parser and target resolver.
+
+### 2026-12-14 — STORY 9.2 Zork Parser and Resolver
+
+- Added `src/discord/lexicon.js` (verb/synonym phrases, unsupported verbs, hints,
+  articles, pronouns, prepositions), `parser.js`, `resolver.js`,
+  `conversation.js`, and `message-runner.js`.
+- Parser handles articles/possessives, quoted objects, `look at`, `put X down`,
+  `pick up`, `unlock X with Y` → `use Y on X`, `light X` → `use X`, `combine`
+  with `with`/`and`/`+`, object lists, `take all`/`drop all`, sequences split on
+  `;`/`.`/`then` (max four), and 500-char input limits.
+- Resolver scopes matches per verb (pickup → nearby map objects, drop/combine →
+  inventory, examine → both, use → inventory plus nearby target), uses exact →
+  prefix → substring matching, returns numbered ambiguity candidates, and never
+  broadens the player-visible map set.
+- Pronouns are keyed by conversation key (normally Discord user id), expire after
+  ten minutes, validate that the remembered target is still visible, and are
+  updated only after a successful command. Cross-user reuse is tested.
+- Message runner executes commands sequentially, stops at the first failure,
+  reports the completed prefix, expands lists/all into ordered intents, and
+  exposes `aiEligible` only when an unknown-verb failure happened without an
+  executed prefix. `drop all` drops one unit from each carried stack, matching
+  the existing one-unit drop command; repeated drops remove remaining quantities.
+- Tests: `tests/discord-parser.test.js` (23 tests) covers every synonym,
+  articles/quotes, prepositions/reordering, lists/all, sequences, ambiguity,
+  pronoun TTL/stale/cross-user, hidden objects, unsupported verbs, input limits,
+  partial failures, meta/cast flow, and AI eligibility.
+- `node --test`: 302 tests, 302 pass.
+- Next: STORY 9.3 — Discord user-to-character mapping and GM settings.
