@@ -12,6 +12,7 @@ import { MapView } from "./map.js";
 import { NotesUI } from "./notes.js";
 import { CommandsUI } from "./commands.js";
 import { WorldUI } from "./world-ui.js";
+import { DiscordSettingsUI } from "./discord/settings-ui.js";
 import { PlayersUI } from "./players.js";
 import { initSessionUI, parseSessionJson, saveSession } from "./session.js";
 import { TimersUI } from "./timers.js";
@@ -37,6 +38,7 @@ async function boot() {
   const playersUI = new PlayersUI(store);
   const commandsUI = new CommandsUI(store);
   const worldUI = new WorldUI(store, { readOnly: playerWindow });
+  const discordUI = playerWindow ? null : new DiscordSettingsUI(store);
   const sessionUI = initSessionUI(store, { readOnly: playerWindow });
 
   const sessionName = document.getElementById("session-name");
@@ -371,6 +373,7 @@ async function boot() {
     players: playersUI,
     commands: commandsUI,
     world: worldUI,
+    discord: discordUI,
     notes: notesUI,
     audio,
     session: sessionUI,

@@ -1836,3 +1836,58 @@ dialog.sheet-modal {
 @media (max-width: 720px) {
   .movement-config { grid-template-columns: 1fr; }
 }
+
+/* Discord settings and mapping */
+.discord-modal { width: min(760px, calc(100vw - 32px)); }
+.discord-modal .modal-body { max-height: 70vh; }
+.discord-body { display: flex; flex-direction: column; gap: 12px; }
+.discord-section {
+  padding: 10px 12px;
+  border: 1px solid #2c3545;
+  border-radius: 8px;
+  background: rgba(255, 255, 255, 0.015);
+}
+.discord-section-title {
+  margin: 0 0 8px;
+  font-size: 9.5px;
+  font-weight: 750;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: var(--text-mute);
+}
+.discord-connection-form { display: flex; flex-direction: column; gap: 8px; }
+.discord-actions-row { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+.discord-status { font-size: 10px; color: var(--text-mute); }
+.discord-status.connected { color: #8fca9d; }
+.discord-status.connecting { color: #d9b36a; }
+.discord-status.error { color: #f0a49d; }
+.discord-list { display: flex; flex-direction: column; gap: 5px; }
+.discord-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr) auto;
+  gap: 8px;
+  align-items: center;
+  padding: 6px 7px;
+  border: 1px solid #262f3d;
+  border-radius: 7px;
+  background: #11161f;
+}
+.discord-manual {
+  margin-top: 8px;
+  grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr) auto;
+  align-items: end;
+}
+.discord-who, .discord-target { display: flex; flex-direction: column; gap: 3px; min-width: 0; }
+.discord-id { font-size: 9px; color: var(--text-mute); font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
+.discord-character { color: var(--text-dim); font-size: 11px; }
+.discord-invalid { color: #f0a49d; font-size: 11px; }
+.discord-bound { color: #8fca9d; font-size: 10px; white-space: nowrap; }
+.discord-empty { margin: 0; font-size: 10px; color: var(--text-mute); }
+.discord-muted { font-size: 9.5px; color: var(--text-mute); }
+.discord-clear { display: inline-flex; align-items: center; gap: 5px; margin-top: 4px; font-size: 9.5px; color: var(--text-mute); }
+.discord-clear input { accent-color: #c99743; }
+.discord-row label { font-size: 9px; text-transform: uppercase; letter-spacing: 0.1em; color: var(--text-mute); }
+.discord-row .input, .discord-row .select { height: 28px; font-size: 11px; }
+@media (max-width: 720px) {
+  .discord-row, .discord-manual { grid-template-columns: minmax(0, 1fr); align-items: stretch; }
+}

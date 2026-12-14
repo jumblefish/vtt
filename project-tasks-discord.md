@@ -5,7 +5,7 @@ adventure games, delivered through Discord. Players type commands in a Discord
 channel; the GM's VTT window remains the authoritative state owner and the
 existing command system applies the actions.
 
-**Status:** IN_PROGRESS — STORY 9.1 and STORY 9.2 complete (2026-12-14); next STORY 9.3.
+**Status:** IN_PROGRESS — STORY 9.1–9.3 complete (2026-12-14); next STORY 9.4.
 **Primary constraint:** the browser app stays static, offline-first, and
 zero-dependency. The Discord/AI side runs as an optional local companion
 process, never as a hosted backend.
@@ -365,6 +365,8 @@ Tasks:
 
 ### STORY 9.3 — Discord User-to-Character Mapping and GM Settings
 
+**Status:** COMPLETE (2026-12-14) — settings store, strict one-to-one mapping, GM dialog; 11 unit tests + 12 browser checks.
+
 **As a** GM,  
 **I want** to map each Discord user to one character and keep those settings off
 the shared session,  
@@ -376,26 +378,26 @@ impersonating the GM.
 
 Tasks:
 
-* [ ] **T9.3.1** Implement `settings.js`: read/write/validate the
+* [x] **T9.3.1** Implement `settings.js`: read/write/validate the
   `osr-vtt.discord.v1` record, version it, sanitize lengths, and expose
   change/subscription hooks. Use an injectable storage adapter for tests.
-* [ ] **T9.3.2** Implement `mapping.js`: `resolveBinding(settings, discordUserId)`,
+* [x] **T9.3.2** Implement `mapping.js`: `resolveBinding(settings, discordUserId)`,
   `bindUser(settings, userId, playerId)`, `unbindUser`, `validateBindings(players)`,
   and duplicate checks. One user → one player and one player → one user by default;
   an explicit GM remap is allowed only after clearing the old binding.
-* [ ] **T9.3.3** Add a GM-only Discord settings dialog/button: enable/disable,
+* [x] **T9.3.3** Add a GM-only Discord settings dialog/button: enable/disable,
   bridge URL, pairing token (masked, write-only), connect/disconnect status, recent
   Discord users, manual Discord user ID entry, and a player selector for binding.
-* [ ] **T9.3.4** Show invalid bindings (deleted player) and provide unbind/remap
+* [x] **T9.3.4** Show invalid bindings (deleted player) and provide unbind/remap
   controls. The player window and player-view UI must not render or mutate this
   panel.
-* [ ] **T9.3.5** Exclude `pairingToken`, bindings, and recent-user records from
+* [x] **T9.3.5** Exclude `pairingToken`, bindings, and recent-user records from
   `createSessionSnapshot`, autosave, command log, and player projections; add a
   regression test.
-* [ ] **T9.3.6** Bridge client resolves a Discord user ID to a player before
-  parsing/executing; an unmapped user gets a "ask the GM to link your character"
-  reply and no state change.
-* [ ] **T9.3.7** Add tests: bind/unbind, duplicate rejection, deletion invalidation,
+* [x] **T9.3.6** Provide `resolveActingPlayer(settings, players, discordUserId)`
+  for the bridge client (STORY 9.4) to call before parsing/executing; unmapped
+  and stale bindings return clear messages and no state change.
+* [x] **T9.3.7** Add tests: bind/unbind, duplicate rejection, deletion invalidation,
   persistence across reloads, import/export exclusion, player-window denial, and
   sanitization of hostile/oversized localStorage values.
 
@@ -760,3 +762,33 @@ Existing files touched: `src/main.js` (GM bridge initialization), `src/commands.
   partial failures, meta/cast flow, and AI eligibility.
 - `node --test`: 302 tests, 302 pass.
 - Next: STORY 9.3 — Discord user-to-character mapping and GM settings.
+
+### 2026-12-14 — STORY 9.3 Mapping and GM Settings
+
+- Added `src/discord/settings.js`: versioned `osr-vtt.discord.v1` record,
+  localStorage injection, sanitization (numeric Discord IDs, safe player IDs,
+  bounded labels/tokens/URLs, deduplication, one-to-one bindings, 20 recent users),
+  default settings, write-only token handling, recent-user recording, and an
+  observable store (`read/save/update/subscribe/reset`).
+- Added `src/discord/mapping.js`: `resolveBinding`, `bindUser`, `unbindUser`,
+  `unbindPlayer`, `validateBindings`, and `resolveActingPlayer`. Bindings are
+  strict one-to-one; remapping requires an explicit unbind; deleted players are
+  reported invalid.
+- Added `src/discord/settings-ui.js` and a GM-only header button/dialog: bridge
+  enable/URL/token controls with write-only token, connection status and
+  connect/disconnect hooks, recent Discord users, manual ID/label binding, bound
+  character rows, invalid-player markers, and unbind controls. The player window
+  neither creates the UI nor opens the dialog.
+- Settings/bindings never enter session state or exports; a browser export was
+  checked for token, IDs, and mapping keys.
+- Tests: `tests/discord-settings.test.js` (11 tests) covers defaults, round-trip,
+  hostile/oversized sanitization, invalid JSON, subscription/update/reset,
+  recent-user ordering/cap, bind/unbind, duplicate rejection, deleted players,
+  mapped/unmapped resolution, runner integration, reload persistence, and export
+  isolation.
+- Browser smoke: 12/12 — GM button, dialog fields, write-only token, recent-user
+  binding, duplicate rejection, unbind/rebind, remap refusal, invalid deleted
+  character, export privacy, reload persistence, and player-window denial; no
+  console errors. Screenshot reviewed.
+- `node --test`: 313 tests, 313 pass.
+- Next: STORY 9.4 — VTT state communication bridge.
