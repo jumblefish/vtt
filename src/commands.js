@@ -176,7 +176,7 @@ export function suggestTargets(state, { actingPlayerId = null, verb = null, pref
    State helpers
    -------------------------------------------------------------------------- */
 
-function appendLog(state, text, { actor = "GM", ok = true } = {}) {
+export function appendCommandLog(state, text, { actor = "GM", ok = true } = {}) {
   if (!state.commands) state.commands = { log: [] };
   state.commands.log.push({
     id: uid("cmd"),
@@ -424,17 +424,23 @@ const HANDLERS = {
    Execution
    -------------------------------------------------------------------------- */
 
-export function runCommand(state, input, { actingPlayerId = null } = {}) {
+export function runParsedCommand(state, parsed, { actingPlayerId = null } = {}) {
   const context = createCommandContext(state, actingPlayerId);
   const actor = context.player?.name ?? "GM";
+  const result = HANDLERS[parsed.verb](state, parsed, context);
+  const entry = appendCommandLog(state, result.message, { actor, ok: result.ok });
+  return { ...result, parsed, actor, log: entry };
+}
+
+export function runCommand(state, input, { actingPlayerId = null } = {}) {
   const parsed = parseCommand(input);
   if (!parsed.ok) {
-    const entry = appendLog(state, parsed.error, { actor, ok: false });
+    const context = createCommandContext(state, actingPlayerId);
+    const actor = context.player?.name ?? "GM";
+    const entry = appendCommandLog(state, parsed.error, { actor, ok: false });
     return { ok: false, message: parsed.error, events: [], parsed, actor, log: entry };
   }
-  const result = HANDLERS[parsed.verb](state, parsed, context);
-  const entry = appendLog(state, result.message, { actor, ok: result.ok });
-  return { ...result, parsed, actor, log: entry };
+  return runParsedCommand(state, parsed, { actingPlayerId });
 }
 
 /* --------------------------------------------------------------------------

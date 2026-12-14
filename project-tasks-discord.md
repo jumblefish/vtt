@@ -5,7 +5,7 @@ adventure games, delivered through Discord. Players type commands in a Discord
 channel; the GM's VTT window remains the authoritative state owner and the
 existing command system applies the actions.
 
-**Status:** NOT_STARTED — tasking only.
+**Status:** IN_PROGRESS — STORY 9.1 complete (2026-12-14); next STORY 9.2.
 **Primary constraint:** the browser app stays static, offline-first, and
 zero-dependency. The Discord/AI side runs as an optional local companion
 process, never as a hosted backend.
@@ -252,6 +252,8 @@ Tasks:
 
 ### STORY 9.1 — Programmatic Adapter for Existing Commands
 
+**Status:** COMPLETE (2026-12-14) — `src/discord/adapter.js`, `src/discord/meta-commands.js`, 13 tests.
+
 **As a** bridge or bot developer,  
 **I want** the existing VTT commands callable without DOM, Discord, or UI code,  
 **So that** every transport runs exactly the same game rules and logs the same results.
@@ -261,27 +263,28 @@ Tasks:
 
 Tasks:
 
-* [ ] **T9.1.1** Add `executeIntent(state, intent, { actingPlayerId, source, requestId })`
-  returning `{ ok, status, message, events, intent, actor, log }`; it must reconstruct
-  the canonical command for the six existing verbs and call `runCommand`.
-* [ ] **T9.1.2** Add `executeText(state, text, options)` for legacy/raw command
+* [x] **T9.1.1** Add `executeIntent(state, intent, { actingPlayerId, source, requestId })`
+  returning `{ ok, status, message, events, intent, actor, log }`; it executes the
+  six existing verbs through the shared parsed-command handler path
+  (`runParsedCommand`), avoiding string reconstruction/injection.
+* [x] **T9.1.2** Add `executeText(state, text, options)` for legacy/raw command
   syntax; route structured intents through the same handler table.
-* [ ] **T9.1.3** Require an acting player for player commands; return a structured
+* [x] **T9.1.3** Require an acting player for player commands; return a structured
   `unmapped` result when it is missing. Never silently act as GM.
-* [ ] **T9.1.4** Add read-only meta commands: `look` (visible surroundings),
+* [x] **T9.1.4** Add read-only meta commands: `look` (visible surroundings),
   `inventory` (carried items with quantity/weight/load), `status` (HP, conditions,
   effective AAC, load, movement), `whoami` (mapped character), and `help`.
-* [ ] **T9.1.5** Export a small command-log helper from `src/commands.js` so meta
+* [x] **T9.1.5** Export a small command-log helper from `src/commands.js` so meta
   commands append the same `commands.log` entries as normal commands; actor is
   the character name, not the Discord username.
-* [ ] **T9.1.6** Ensure all target/environment descriptions use a player context:
+* [x] **T9.1.6** Ensure all target/environment descriptions use a player context:
   hidden tokens, GM-only pins, and `player.notes` are never listed or matched.
-* [ ] **T9.1.7** Return structured error categories (`unmapped`, `parse`, `unknown`,
+* [x] **T9.1.7** Return structured error categories (`unmapped`, `parse`, `unknown`,
   `ambiguous`, `forbidden`, `not-here`, `no-target`) while preserving the existing
   human-readable messages.
-* [ ] **T9.1.8** Add plain-text/Discord-safe message helpers (no HTML/DOM
+* [x] **T9.1.8** Add plain-text/Discord-safe message helpers (no HTML/DOM
   assumptions, bounded output) while leaving Discord chunking to the bot.
-* [ ] **T9.1.9** Unit tests: core verb equality with `runCommand` state transitions,
+* [x] **T9.1.9** Unit tests: core verb equality with `runCommand` state transitions,
   command-log entries/events, parse failures with no mutation, actor context,
   hidden/GM content filtering, meta commands, and no DOM/network imports.
 
@@ -701,3 +704,28 @@ Existing files touched: `src/main.js` (GM bridge initialization), `src/commands.
   directly and never mutates state.
 * Live Discord and live AI-provider tests are manual because they require
   credentials and network access; the automated suite uses injected fakes.
+
+---
+
+## Implementation Progress Log
+
+### 2026-12-14 — STORY 9.1 Programmatic Adapter
+
+- Added `src/discord/adapter.js` with `executeIntent`, `executeText`, canonical
+  intents, input/target bounds, read-only meta dispatch, and structured result
+  statuses (`ok`, `unmapped`, `parse`, `unknown`, `forbidden`, `not-here`,
+  `no-target`, `failed`).
+- Added `src/discord/meta-commands.js` for `look`, `inventory`, `status`,
+  `whoami`, and `help`; all descriptions use player-visible state only.
+- Refactored `src/commands.js` to export `runParsedCommand()` and
+  `appendCommandLog()` so browser commands, meta commands, and future transports
+  share one handler/log path. Existing command-bar behavior is unchanged.
+- `executeText` recognizes only whole-message meta words; richer syntax, pronoun
+  and object resolution remain STORY 9.2. Parse/unknown failures return without
+  mutating state or the command log; valid handler failures retain normal logging.
+- Tests: `tests/discord-adapter.test.js` (13 tests) covers all six verbs, meta
+  commands, classic text execution, hidden/GM visibility, actor/log parity,
+  failure categories, unmapped users, invalid meta arguments, aliases, and the
+  complete verb list.
+- `node --test`: 279 tests, 279 pass.
+- Next: STORY 9.2 — traditional Zork-style command parser and target resolver.
