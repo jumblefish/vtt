@@ -107,6 +107,24 @@ The browser app remains fully usable offline. The optional companion is a separa
 5. In the GM window click the Discord button, set the bridge URL (default `http://127.0.0.1:8137`), paste the pairing token, enable the bridge, save, and click **Connect**. Bind each Discord user to a character in the same dialog.
 6. In an allowlisted channel, send commands with the prefix, e.g. `!look`, `!take torch`, or `!help`. The bot replies to the triggering message, disabled mentions, and reports bridge offline/timeout status. Only mapped users can act; unmapped users are told to ask the GM to link their character.
 
+#### Companion environment
+
+| Variable | Required | Default / notes |
+| --- | --- | --- |
+| `DISCORD_BOT_TOKEN` | Yes | Bot token; secret, environment only, never commit it. |
+| `DISCORD_ALLOWED_CHANNELS` | Yes | Comma-separated channel IDs; all other channels are ignored. |
+| `DISCORD_COMMAND_PREFIX` | No | `!`; one to five characters, no whitespace. |
+| `DISCORD_ALLOW_DMS` | No | `false`; set `true` to also accept direct messages. |
+| `DISCORD_MAX_QUEUE` | No | `5`; per-channel FIFO command cap. |
+| `OSR_BRIDGE_HOST` | No | `127.0.0.1`. |
+| `OSR_BRIDGE_PORT` | No | `8137`. |
+| `OSR_BRIDGE_TOKEN` | No | Generated and shown once at startup if absent; secret. |
+| `OSR_APP_ORIGINS` | No | `http://127.0.0.1:8123`, `http://localhost:8123`; add your actual origin if the VTT runs elsewhere. |
+| `OSR_AI_URL` | For AI | OpenAI-compatible chat-completions endpoint. |
+| `OSR_AI_KEY` | For AI | Provider API key; secret. |
+| `OSR_AI_MODEL` | For AI | Model name. |
+| `OSR_AI_TIMEOUT_MS` | No | `10000`; AI must have URL + key + model to be enabled. |
+
 Notes:
 
 - `DISCORD_ALLOWED_CHANNELS` is required. Other channels are ignored. `DISCORD_ALLOW_DMS=true` also accepts direct messages (requires the Message Content intent).
@@ -140,6 +158,19 @@ Privacy and safety:
 - AI results below the confidence threshold, timeouts, provider/API errors, rate limits, invalid intents, and disabled/unavailable AI fall back to the deterministic help reply. AI failures never interrupt the bridge or VTT.
 - Default provider limits are 5 requests per Discord user, 10 per channel, and 30 globally per minute. Model output is capped and the provider timeout defaults to 10 seconds. The AI API key is header-only and is never put into prompts, logs, or session exports.
 - Low-confidence action intents are not executed; use explicit wording or ask for clarification.
+
+### Manual live verification (not automated)
+
+The automated suite uses fake Discord/AI transports and never needs real credentials. A full live pass requires a developer bot token and, for the AI portion, a provider key:
+
+1. Enable **Message Content Intent**, invite the bot with read/send permissions but no administrator role, and restrict it to test channels via `DISCORD_ALLOWED_CHANNELS`.
+2. Start the VTT and companion, connect/pair the GM browser, and bind a test Discord user to a party character.
+3. Run `!help`, `!look`, `!take torch`, `!inventory`, `!status`, `!use torch`, `!drop torch`, and a natural-language phrase; verify replies, command log, autosave, and the separate player window.
+4. Send a command from an unmapped Discord user and confirm no state changes; disconnect/reconnect and restart the companion to check ownership/reconnection.
+5. With AI enabled and a test key, repeat a natural-language phrase and verify fallback when AI is disabled; inspect provider requests/logs for absent GM notes and credentials.
+6. Export the session and confirm no bot token, pairing token, bindings, recent users, Discord IDs, or AI key are present.
+
+The same checklist lives in `project-tasks-discord.md`.
 
 ## Project layout
 
@@ -316,6 +347,12 @@ network or a real browser profile, and storage tests install a Map-backed
 | `tests/osr-rules.test.js` | Ability/CHA modifiers, effective AAC with DEX, WIS-gated saves, weight brackets, exact movement bands, and literacy. |
 | `tests/world-clock.test.js` | Calendar presets and rollover, rewind clamping, phases, labels, lighting, and the sync toggle. |
 | `tests/weather.test.js` | 2d6 generation, all five biome tables, overrides, reminders, effect flags, and state clamping. |
+| `tests/discord-adapter.test.js` | Transport-neutral core/meta execution, actor/log parity, visibility, failure categories, and unmapped users. |
+| `tests/discord-parser.test.js` | Zork parser/resolver syntax, pronouns, object lists/`all`, sequences, ambiguity, and limits. |
+| `tests/discord-settings.test.js` | LocalStorage sanitisation, one-to-one bindings, deleted-player invalidation, reload persistence, export isolation. |
+| `tests/discord-bridge.test.js` | Auth/CORS/protocol, SSE request/response, ownership, timeout, dedupe, reconnect, and Store commits. |
+| `tests/discord-gateway.test.js` | Companion config/redaction, REST replies/chunking/rate limits, fake Gateway heartbeat/resume, filtering, queueing, startup. |
+| `tests/discord-ai.test.js` | Intent validation, redacted context, provider timeout/rate limits, deterministic-first browser AI flow, fallback. |
 
 `tests/fixtures/` holds the frozen session corpus with a documented expected
 result for every file. Read `tests/fixtures/README.md` before changing one;
@@ -326,7 +363,7 @@ fixtures are never edited to make a test pass.
 - Built and tested in Chromium. The app uses standard Canvas 2D, Web Audio, `<dialog>`, ResizeObserver, and the Clipboard API, all supported by current Chrome/Edge, Firefox, and Safari.
 - **Copy Image** requires a secure context (`http://localhost` counts) and browser support for image clipboard writes. If it is unavailable, the app copies the image data URL instead and tells you.
 - Autosave uses IndexedDB, so large map uploads no longer hit the old ~5 MB `localStorage` limit. Browser storage is still finite; if it does fill up, the app warns you and keeps working, and **Save** downloads the session file.
-- Everything is offline-capable once loaded. There are no trackers, external fonts, or network requests to third parties.
+- Everything is offline-capable once loaded. There are no trackers or external fonts. The browser app itself makes no third-party requests; the optional local companion contacts Discord and, only when AI is configured and enabled, your AI provider.
 
 ## Origin
 

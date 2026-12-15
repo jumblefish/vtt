@@ -5,7 +5,7 @@ adventure games, delivered through Discord. Players type commands in a Discord
 channel; the GM's VTT window remains the authoritative state owner and the
 existing command system applies the actions.
 
-**Status:** IN_PROGRESS — STORY 9.1–9.6 complete (2026-12-14); next STORY 9.7.
+**Status:** IN_PROGRESS — STORY 9.1–9.6 complete; STORY 9.7 automated verification and docs complete, live manual pass pending (2026-12-14).
 **Primary constraint:** the browser app stays static, offline-first, and
 zero-dependency. The Discord/AI side runs as an optional local companion
 process, never as a hosted backend.
@@ -586,6 +586,8 @@ Tasks:
 
 ### STORY 9.7 — Verification, Documentation, and Manual Live Pass
 
+**Status:** IN_PROGRESS (2026-12-14) — T9.7.1/T9.7.2/T9.7.5/T9.7.6 complete; T9.7.3 live Discord and optional T9.7.4 live AI remain pending operator credentials.
+
 **As a** maintainer,  
 **I want** a repeatable verification story for the optional stack,  
 **So that** the offline app remains stable and the Discord/AI additions are safe
@@ -593,9 +595,9 @@ and optional.
 
 Tasks:
 
-* [ ] **T9.7.1** Run `node --test` with all new Discord adapter/parser/mapping/
+* [x] **T9.7.1** Run `node --test` with all new Discord adapter/parser/mapping/
   bridge/gateway/AI suites plus the existing VTT suites.
-* [ ] **T9.7.2** Browser pass: GM Discord settings, connect/disconnect state,
+* [x] **T9.7.2** Browser pass: GM Discord settings, connect/disconnect state,
   mapping from recent users/manual ID, a fake-bridge command that updates the
   player window, export redaction, and player-window denial.
 * [ ] **T9.7.3** Manual live-Discord pass (requires a developer app/token; never
@@ -605,9 +607,14 @@ Tasks:
   token leakage.
 * [ ] **T9.7.4** Optional live AI-provider check with a test key; verify fallback
   when disabled/unavailable and that no GM secrets appear in the request.
-* [ ] **T9.7.5** Update README with setup, env vars, Node 22+ requirement, security
+
+> Live-pass note (2026-12-14): T9.7.3 and optional T9.7.4 were not executed in
+> this environment because no Discord bot token or AI provider key is available.
+> They remain open and must be checked by an operator holding test credentials;
+> no real secrets were committed.
+* [x] **T9.7.5** Update README with setup, env vars, Node 22+ requirement, security
   notes, channel allowlist, AI opt-in, and the no-dependency/offline behavior.
-* [ ] **T9.7.6** Add a concise implementation-log entry in this document and list
+* [x] **T9.7.6** Add a concise implementation-log entry in this document and list
   known limitations/decisions.
 
 **Acceptance criteria**
@@ -669,7 +676,6 @@ tests/
   discord-bridge.test.js
   discord-gateway.test.js
   discord-ai.test.js
-  helpers/discord-fakes.js
 ```
 
 Existing files touched: `src/main.js` (GM bridge initialization), `src/commands.js`
@@ -717,6 +723,14 @@ Existing files touched: `src/main.js` (GM bridge initialization), `src/commands.
   directly and never mutates state.
 * Live Discord and live AI-provider tests are manual because they require
   credentials and network access; the automated suite uses injected fakes.
+* If `OSR_BRIDGE_TOKEN` is not set, a companion restart generates a new pairing
+  token and the GM browser must re-pair. Set `OSR_BRIDGE_TOKEN` explicitly for a
+  stable token across restarts.
+* The 60-second duplicate-result cache lives in the GM browser page. A browser
+  refresh/restart clears that cache; request IDs are not deduplicated across
+  different browser sessions.
+* The optional companion requires Node 22+ for its built-in WebSocket/fetch; the
+  static VTT itself still requires no Node installation to run.
 
 ---
 
@@ -912,3 +926,29 @@ Existing files touched: `src/main.js` (GM bridge initialization), `src/commands.
 - Live AI-provider check was not run in this environment (no API key); the
   provider is covered with an injected fake OpenAI-compatible endpoint. Next:
   STORY 9.7 — verification, documentation, and manual live pass.
+
+### 2026-12-14 — STORY 9.7 Verification, Documentation, and Manual Live Pass
+
+- T9.7.1: `node --test` — 361 tests, 361 pass, covering the original VTT suites
+  plus Discord adapter, parser, mapping/settings, bridge, gateway/bot, and AI
+  suites. No npm dependency was added; `package.json` has only the optional
+  `discord-bot` script.
+- T9.7.2: consolidated throwaway Playwright pass — 13/13. Covered GM settings
+  defaults, recent-user and manual-ID mapping, write-only pairing token,
+  connect/disconnect/reconnect, ownership release, player-window denial, a fake
+  bridge command updating GM state/log and the existing player window, and an
+  exported session free of pairing tokens, Discord IDs, bindings, recent users,
+  and the AI opt-in. No console errors. Harness removed.
+- T9.7.5: README now has the companion environment-variable table (including Node
+  22+, channel allowlist, bridge, and AI options), expanded testing-file coverage,
+  explicit offline/no-dependency behavior, security notes, AI opt-in, and a
+  manual live-verification checklist.
+- T9.7.6: implementation log updated; known limitations/decisions now call out
+  token rotation when `OSR_BRIDGE_TOKEN` is unset, browser-local dedupe cache
+  scope, the Node 22+ companion requirement, prefix-only/no-admin/no-hosted
+  scope, deterministic-first AI with no tools/state access, and the manual live
+  credential boundary.
+- T9.7.3 (live Discord) and T9.7.4 (optional live AI provider) remain unchecked:
+  no real bot token or provider key is available in this environment. The manual
+  checklist is in README and in this document; all automated coverage uses fake
+  transports. No real secrets were added to the repository.
