@@ -5,7 +5,7 @@ adventure games, delivered through Discord. Players type commands in a Discord
 channel; the GM's VTT window remains the authoritative state owner and the
 existing command system applies the actions.
 
-**Status:** IN_PROGRESS — STORY 9.1–9.3 complete (2026-12-14); next STORY 9.4.
+**Status:** IN_PROGRESS — STORY 9.1–9.4 complete (2026-12-14); next STORY 9.5.
 **Primary constraint:** the browser app stays static, offline-first, and
 zero-dependency. The Discord/AI side runs as an optional local companion
 process, never as a hosted backend.
@@ -415,6 +415,8 @@ Tasks:
 
 ### STORY 9.4 — VTT State Communication Bridge
 
+**Status:** COMPLETE (2026-12-14) — authenticated server + browser client, live Store commits, reconnect, 9 integration tests + 9 browser checks.
+
 **As a** table operator,  
 **I want** a secure local bridge between the optional bot process and the GM
 browser,  
@@ -426,29 +428,29 @@ updates through the existing projection.
 
 Tasks:
 
-* [ ] **T9.4.1** Build the Node bridge server on `http` with authenticated routes:
+* [x] **T9.4.1** Build the Node bridge server on `http` with authenticated routes:
   `GET /vtt/events` (SSE), `POST /vtt/respond`, `POST /ai/interpret`,
   `GET /health`, all requiring the configured bearer token and protocol version.
   Bind `127.0.0.1` by default; allow CORS only for configured app origins.
-* [ ] **T9.4.2** Build the browser bridge client using streaming `fetch` + SSE
+* [x] **T9.4.2** Build the browser bridge client using streaming `fetch` + SSE
   parsing with an `Authorization` header; do not put tokens in query strings.
   Only the GM window initializes it; the player window never connects.
-* [ ] **T9.4.3** Browser request flow: dedupe `requestId` (60-second result cache),
+* [x] **T9.4.3** Browser request flow: dedupe `requestId` (60-second result cache),
   resolve mapping, parse/resolve, run adapter, `store.commit(events)`, return
   `{ status, message, intent, events }`. Serialize requests; no concurrent state
   mutation.
-* [ ] **T9.4.4** Enforce bridge ownership: one active GM client; a second receives
+* [x] **T9.4.4** Enforce bridge ownership: one active GM client; a second receives
   a conflict message; closing the owner releases it. Handle browser refresh,
   reconnect/backoff, and server restart.
-* [ ] **T9.4.5** Handle missing browser, timeouts (15 s), protocol mismatch,
+* [x] **T9.4.5** Handle missing browser, timeouts (15 s), protocol mismatch,
   malformed frames, and bridge errors with clear Discord replies and no state
   change. No request is executed twice after a retry.
-* [ ] **T9.4.6** Ensure Discord actions commit through the normal Store path so
+* [x] **T9.4.6** Ensure Discord actions commit through the normal Store path so
   autosave, command log, BroadcastChannel player projection, and timers/audio all
   behave exactly as they do for browser commands.
-* [ ] **T9.4.7** Add a GM status indicator (connected/disconnected/another window)
+* [x] **T9.4.7** Add a GM status indicator (connected/disconnected/another window)
   and a "disconnect" action; redact token values from logs and diagnostics.
-* [ ] **T9.4.8** Tests: fake bot/client SSE request/response, auth rejection, CORS
+* [x] **T9.4.8** Tests: fake bot/client SSE request/response, auth rejection, CORS
   origin rejection, single owner, timeout, duplicate request, reconnect, state
   mutation + command log + player sync, no token in logs/session.
 
@@ -642,7 +644,8 @@ src/discord/
   mapping.js             Discord-user ↔ player resolution/validation
   settings.js            GM localStorage settings and subscriptions
   settings-ui.js         GM Discord settings/status/mapping dialog
-  bridge-client.js       browser SSE fetch client, queue, reconnect, AI proxy call
+  bridge-client.js       browser streaming-fetch SSE client, queue, reconnect, result cache
+  bridge-protocol.js     shared protocol version, events, headers, route names
   conversation.js        per-user short-lived pronoun memory
   message-runner.js      parse → resolve → execute a full message, stop on first failure
 
@@ -792,3 +795,36 @@ Existing files touched: `src/main.js` (GM bridge initialization), `src/commands.
   console errors. Screenshot reviewed.
 - `node --test`: 313 tests, 313 pass.
 - Next: STORY 9.4 — VTT state communication bridge.
+
+### 2026-12-14 — STORY 9.4 State Communication Bridge
+
+- Added `src/discord/bridge-protocol.js` (protocol v1, routes, SSE events, headers)
+  and `tools/discord-bot/bridge-server.js` on Node `http` with built-in crypto.
+- Server routes: authenticated `GET /health`, `GET /vtt/events` (SSE),
+  `POST /vtt/respond`, and `POST /ai/interpret` (proxy callback for Story 9.6).
+  All require a bearer token and `X-Bridge-Protocol`; CORS allows only configured
+  app origins. The token never appears in URLs, health output, logs, or SSE
+  payloads. One GM browser owns the stream; a second receives HTTP 409/conflict.
+  Commands carry unique request IDs, time out after 15 seconds by default, and
+  resolve pending promises with clear offline/timeout statuses.
+- Added `src/discord/bridge-client.js`: streaming `fetch` + SSE parsing with the
+  Authorization header, mapped-user resolution via `resolveActingPlayer`, parser →
+  resolver → adapter execution through `executeMessage`, serialized command queue,
+  60-second request cache (duplicate request IDs never execute twice), normal
+  `Store.commit` events (`commands`, `players`, plus result events), reconnect
+  with backoff, conflict/auth/protocol/offline status handling, and no player-window
+  instantiation.
+- Wired `src/main.js`: shared settings store, GM-only bridge client + existing
+  settings dialog connect/disconnect hooks and status, plus `players`/`commands`
+  in the BroadcastChannel publish list so bridge-originated commands reach the
+  existing player projection.
+- Tests: `tests/discord-bridge.test.js` (9 tests) covers token/origin/protocol
+  enforcement, AI proxy configured/unconfigured, offline GM, mapped execution and
+  event commits, unmapped isolation, duplicate request caching, single-owner
+  conflict, timeout, and server-restart reconnect.
+- Browser smoke: 9/9 — GM dialog saves/connects, binds user, Connect status,
+  player window has no bridge/button, a fake Discord `take torch` mutates GM state
+  and command log, the existing player window receives the state, an unmapped
+  user changes nothing, Disconnect releases the server owner, no console errors.
+- `node --test`: 322 tests, 322 pass.
+- Next: STORY 9.5 — Discord text bot.

@@ -19,6 +19,7 @@ const STATUS_LABELS = {
   disconnected: "Disconnected",
   connecting: "Connecting…",
   connected: "Connected",
+  conflict: "Another GM window is connected",
   error: "Connection error",
 };
 

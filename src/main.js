@@ -13,6 +13,8 @@ import { NotesUI } from "./notes.js";
 import { CommandsUI } from "./commands.js";
 import { WorldUI } from "./world-ui.js";
 import { DiscordSettingsUI } from "./discord/settings-ui.js";
+import { DiscordBridgeClient } from "./discord/bridge-client.js";
+import { createSettingsStore } from "./discord/settings.js";
 import { PlayersUI } from "./players.js";
 import { initSessionUI, parseSessionJson, saveSession } from "./session.js";
 import { TimersUI } from "./timers.js";
@@ -38,7 +40,15 @@ async function boot() {
   const playersUI = new PlayersUI(store);
   const commandsUI = new CommandsUI(store);
   const worldUI = new WorldUI(store, { readOnly: playerWindow });
-  const discordUI = playerWindow ? null : new DiscordSettingsUI(store);
+  let discordUI = null;
+  let discordBridge = null;
+  if (!playerWindow) {
+    const discordSettings = createSettingsStore();
+    discordUI = new DiscordSettingsUI(store, { settingsStore: discordSettings });
+    discordBridge = new DiscordBridgeClient(store, discordSettings);
+    discordUI.setBridge(discordBridge);
+    discordBridge.setOnStatus((status, message) => discordUI.setBridgeStatus(status, message));
+  }
   const sessionUI = initSessionUI(store, { readOnly: playerWindow });
 
   const sessionName = document.getElementById("session-name");
@@ -231,7 +241,7 @@ async function boot() {
     setMapBadgeText("Player view · waiting for Game Master");
   } else {
     const publish = () => sync.publish(store.state, mapView.getViewport());
-    for (const event of ["replaced", "timers", "map", "tokens", "combat", "notes", "audio", "world"]) {
+    for (const event of ["replaced", "players", "commands", "timers", "map", "tokens", "combat", "notes", "audio", "world"]) {
       store.on(event, publish);
     }
     store.on("viewport", (viewport) => sync.publish(store.state, viewport));
@@ -374,6 +384,7 @@ async function boot() {
     commands: commandsUI,
     world: worldUI,
     discord: discordUI,
+    discordBridge,
     notes: notesUI,
     audio,
     session: sessionUI,
