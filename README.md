@@ -1,6 +1,6 @@
 # OSR Remote VTT
 
-A local-first virtual tabletop for remote Old School Renaissance games, built around the included **White Plume Mountain** maps. It runs entirely in a web browser with no build step, no server-side database, and no external network calls.
+A local-first virtual tabletop for remote Old School Renaissance games, built around the included **White Plume Mountain** maps. It runs entirely in a web browser with no build step, no server-side database, and no external network calls in the browser app. An optional Node companion adds a local Discord bridge and text bot.
 
 ![GM view](screenshots/gm-view.png)
 
@@ -84,6 +84,38 @@ The **GM / Players** toggle is a presentation mode in the same window; it hides 
 
 If the GM window closes, a player window keeps showing the last snapshot it received; reopening the player window reconnects automatically when the GM is back.
 
+## Optional Discord companion
+
+The browser app remains fully usable offline. The optional companion is a separate Node process that connects to Discord and forwards allowlisted channel messages to the open GM browser through the authenticated local bridge. It uses only Node built-ins (Node 22+ for global `WebSocket`/`fetch`), with no npm packages.
+
+1. Create a Discord application and bot in the Discord Developer Portal, then enable **Message Content Intent** under **Bot → Privileged Gateway Intents**.
+2. Invite the bot to your server with permissions to view channels, read message history, and send messages. Keep its token in the environment; never commit or paste it into a file.
+3. Start the VTT and open the GM window:
+
+   ```bash
+   python3 run.py
+   ```
+
+4. Start the companion with the bot token and a channel allowlist (channel IDs, comma-separated):
+
+   ```bash
+   DISCORD_BOT_TOKEN='...' DISCORD_ALLOWED_CHANNELS='123456789012345678' \
+     npm run discord-bot
+   ```
+
+   If `OSR_BRIDGE_TOKEN` is omitted, the companion prints a generated pairing token once at startup. Copy it into the GM window.
+5. In the GM window click the Discord button, set the bridge URL (default `http://127.0.0.1:8137`), paste the pairing token, enable the bridge, save, and click **Connect**. Bind each Discord user to a character in the same dialog.
+6. In an allowlisted channel, send commands with the prefix, e.g. `!look`, `!take torch`, or `!help`. The bot replies to the triggering message, disabled mentions, and reports bridge offline/timeout status. Only mapped users can act; unmapped users are told to ask the GM to link their character.
+
+Notes:
+
+- `DISCORD_ALLOWED_CHANNELS` is required. Other channels are ignored. `DISCORD_ALLOW_DMS=true` also accepts direct messages (requires the Message Content intent).
+- If you serve the VTT on another port, pass its origin in `OSR_APP_ORIGINS`, for example `OSR_APP_ORIGINS=http://127.0.0.1:8000`. The default is `http://127.0.0.1:8123` and `http://localhost:8123`.
+- `DISCORD_COMMAND_PREFIX` changes the default `!`; `DISCORD_MAX_QUEUE` caps queued commands per channel.
+- One GM browser owns the bridge at a time. A second GM window shows an “Another GM window is connected” status instead of taking over.
+- The bot token and pairing token are not saved into session exports. Pairing/bindings are browser-local GM settings.
+- Run `node tools/discord-bot/main.js --help` for the environment reference.
+
 ## Project layout
 
 ```
@@ -127,6 +159,8 @@ If the GM window closes, a player window keeps showing the last snapshot it rece
 │   ├── session.js          save/load and schema validation
 │   ├── audio.js            synthesised expiry chime
 │   └── ui.js               dialogs, toasts, clipboard, file helpers
+├── tools/
+│   └── discord-bot/        optional Node companion: bridge, gateway, bot, REST
 └── project-state.json      original feature specification
 ```
 

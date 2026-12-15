@@ -5,7 +5,7 @@ adventure games, delivered through Discord. Players type commands in a Discord
 channel; the GM's VTT window remains the authoritative state owner and the
 existing command system applies the actions.
 
-**Status:** IN_PROGRESS — STORY 9.1–9.4 complete (2026-12-14); next STORY 9.5.
+**Status:** IN_PROGRESS — STORY 9.1–9.5 complete (2026-12-14); next STORY 9.6.
 **Primary constraint:** the browser app stays static, offline-first, and
 zero-dependency. The Discord/AI side runs as an optional local companion
 process, never as a hosted backend.
@@ -467,6 +467,8 @@ Tasks:
 
 ### STORY 9.5 — Discord Text Bot
 
+**Status:** COMPLETE (2026-12-14) — optional Node companion, 18 tests including startup smoke; live Discord checklist documented. AI environment settings arrive with STORY 9.6.
+
 **As a** player,  
 **I want** to type commands in Discord and receive immediate narrative replies,  
 **So that** the table can be played from chat without opening the VTT.
@@ -476,36 +478,36 @@ Tasks:
 
 Tasks:
 
-* [ ] **T9.5.1** Add validated environment configuration: `DISCORD_BOT_TOKEN`,
+* [x] **T9.5.1** Add validated environment configuration: `DISCORD_BOT_TOKEN`,
   `DISCORD_ALLOWED_CHANNELS` (required allowlist), `DISCORD_COMMAND_PREFIX`
   (default `!`), `OSR_BRIDGE_PORT` (default 8137), `OSR_BRIDGE_TOKEN` (optional;
   generated and shown once to the operator console when absent, never written to logs),
   `OSR_BRIDGE_HOST` (default `127.0.0.1`),
   and AI settings from STORY 9.6. Refuse to start with a clear message when
   required values are missing; never dump tokens.
-* [ ] **T9.5.2** Implement a minimal Discord REST helper with global/per-route
+* [x] **T9.5.2** Implement a minimal Discord REST helper with global/per-route
   rate-limit handling, message sending, typing indicator, `allowed_mentions:
   { parse: [] }`, and safe truncation/chunking below 2000 characters.
-* [ ] **T9.5.3** Implement the Gateway client with injected socket/timers:
+* [x] **T9.5.3** Implement the Gateway client with injected socket/timers:
   identify (`GUILDS`, `GUILD_MESSAGES`, optional `DIRECT_MESSAGES`, and the
   privileged `MESSAGE_CONTENT` intent), heartbeat/ACK, READY, resume with session
   id/sequence, reconnect with backoff, close handling, and graceful shutdown.
-* [ ] **T9.5.4** Route `MESSAGE_CREATE`: ignore self/bots, require allowlisted
+* [x] **T9.5.4** Route `MESSAGE_CREATE`: ignore self/bots, require allowlisted
   channel and configured prefix, trim and cap input, and send a typed command to
   the bridge identified by the Discord user/guild/channel IDs. Only mapped users
   may act; no GM commands.
-* [ ] **T9.5.5** Reply behavior: wait for the bridge response, split long text
+* [x] **T9.5.5** Reply behavior: wait for the bridge response, split long text
   safely, report timeout/offline/unmapped/parser errors, send `!help`/`!whoami`
   appropriately, and never mention `@everyone`/roles. Use a typing indicator
   while waiting.
-* [ ] **T9.5.6** Add concurrency limits (one in-flight command per channel/user,
+* [x] **T9.5.6** Add concurrency limits (one in-flight command per channel/user,
   FIFO queue with a small cap) and rate limiting; never block the gateway
   heartbeat on slow bridge/AI work.
-* [ ] **T9.5.7** Add a local startup path that works without Discord credentials
+* [x] **T9.5.7** Add a local startup path that works without Discord credentials
   for tests and a clear `--help`/README for the optional Node 22+ companion.
   Document the Discord developer setup (bot token, Message Content intent,
   invite permissions, channel allowlist) without committing secrets.
-* [ ] **T9.5.8** Tests with a fake gateway socket and fake REST:
+* [x] **T9.5.8** Tests with a fake gateway socket and fake REST:
   identify/heartbeat/resume/reconnect, ignored bots/self/channels, prefix parsing,
   message chunking, allowed-mentions payload, timeout/offline replies, shutdown,
   and token redaction.
@@ -654,6 +656,7 @@ tools/discord-bot/
   config.js              env parsing/validation and redaction
   discord-api.js         REST send/reply/typing + rate limits + chunking
   gateway.js             minimal Discord Gateway client (built-in WebSocket)
+  bot.js                 filtering, per-channel FIFO queue, bridge routing/replies
   bridge-server.js       authenticated local SSE/HTTP bridge
   ai-provider.js         OpenAI-compatible fetch provider
 
@@ -828,3 +831,34 @@ Existing files touched: `src/main.js` (GM bridge initialization), `src/commands.
   user changes nothing, Disconnect releases the server owner, no console errors.
 - `node --test`: 322 tests, 322 pass.
 - Next: STORY 9.5 — Discord text bot.
+
+### 2026-12-14 — STORY 9.5 Discord Text Bot
+
+- Added the optional no-dependency Node companion under `tools/discord-bot/`:
+  `config.js` (required token/channel allowlist, prefix, bridge host/port/token,
+  allowed app origins, DMs, queue cap, derived intents; secrets never echoed),
+  `discord-api.js` (Bot-auth REST send/reply/typing/gateway lookup, disabled
+  mentions, 2000-char guard, safe chunking, 429 retry_after retries),
+  `gateway.js` (built-in WebSocket heartbeat with ACK tracking, identify/resume,
+  READY session tracking, dispatch, reconnect/backoff, fatal close handling),
+  `bot.js` (self/bot/webhook/channel/prefix filtering, typing, mapped-user bridge
+  calls, reply chunking, per-channel FIFO queue with cap), and `main.js`
+  (startup, generated-once pairing token, bridge + gateway + bot wiring,
+  SIGINT/SIGTERM shutdown).
+- Added `npm run discord-bot` (no dependencies) and documented Discord developer
+  setup, Message Content intent, channel allowlist, bridge pairing, DM option,
+  app-origin override, and manual `!look`/`!take torch` checks in README.
+- Security/ops: bot and pairing tokens are never logged except the generated
+  pairing token shown once for first pairing; bridge authorization stays in
+  headers; API errors avoid token values; allowlisted channels only; mention
+  parsing disabled on replies; queue cap prevents command floods.
+- Tests: `tests/discord-gateway.test.js` (18 tests, including startup smoke) covers config
+  validation/redaction, REST replies/chunking/429/typing, fake-socket
+  identify/heartbeat/ACK/resume/fatal close, message filtering, empty/overlong
+  commands, bridge timeout/offline/failure replies, queue serialization/cap, and
+  companion startup/shutdown with fake Discord transport.
+- `node --test`: 340 tests, 340 pass.
+- Live Discord connection was not exercised in this environment (no bot token);
+  the manual checklist is in README. AI env settings + provider deliberately
+  land in STORY 9.6 as its config task. Next: STORY 9.6 — optional AI
+  interpretation.

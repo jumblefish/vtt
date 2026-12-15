@@ -5,6 +5,7 @@
   "description": "Local-first OSR virtual tabletop. Runs from static files with no build step and no dependencies.",
   "type": "module",
   "scripts": {
-    "test": "node --test"
+    "test": "node --test",
+    "discord-bot": "node tools/discord-bot/main.js"
   }
 }
