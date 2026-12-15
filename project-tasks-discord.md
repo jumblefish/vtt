@@ -5,7 +5,7 @@ adventure games, delivered through Discord. Players type commands in a Discord
 channel; the GM's VTT window remains the authoritative state owner and the
 existing command system applies the actions.
 
-**Status:** IN_PROGRESS — STORY 9.1–9.5 complete (2026-12-14); next STORY 9.6.
+**Status:** IN_PROGRESS — STORY 9.1–9.6 complete (2026-12-14); next STORY 9.7.
 **Primary constraint:** the browser app stays static, offline-first, and
 zero-dependency. The Discord/AI side runs as an optional local companion
 process, never as a hosted backend.
@@ -528,6 +528,8 @@ Tasks:
 
 ### STORY 9.6 — Natural-Language AI Interpreter
 
+**Status:** COMPLETE (2026-12-14) — strict shared contract, redacted context, optional provider, GM opt-in, deterministic-first fallback; 20 AI tests + 7 browser checks.
+
 **As a** player,  
 **I want** to phrase actions naturally,  
 **So that** I can play without learning the exact command vocabulary, while
@@ -538,33 +540,33 @@ keeping the game deterministic and private.
 
 Tasks:
 
-* [ ] **T9.6.1** Define the shared intent schema/validator and allowed verb list.
+* [x] **T9.6.1** Define the shared intent schema/validator and allowed verb list.
   Validate JSON shape, verb allowlist, string lengths, confidence bounds, and
   clarify/unknown forms. Reject unknown/malformed intents without executing.
-* [ ] **T9.6.2** Build the bounded player-safe context builder from VTT state:
+* [x] **T9.6.2** Build the bounded player-safe context builder from VTT state:
   actor summary, HP/AAC/conditions/load/bracket, inventory names, visible
   surroundings/descriptions, recent command text. Exclude notes, hidden entities,
   GM data, Discord IDs, images, credentials, and other players' private data.
-* [ ] **T9.6.3** Implement the optional bot-side provider using env configuration
+* [x] **T9.6.3** Implement the optional bot-side provider using env configuration
   (`OSR_AI_URL`, `OSR_AI_KEY`, `OSR_AI_MODEL`, `OSR_AI_TIMEOUT_MS`) and a
   dependency-free `fetch` call to an OpenAI-compatible chat completion endpoint.
   Disabled unless fully configured; advertise availability in bridge `hello`.
-* [ ] **T9.6.4** Prompt/system contract: treat the Discord message as untrusted
+* [x] **T9.6.4** Prompt/system contract: treat the Discord message as untrusted
   data, request only the intent JSON, forbid exposing instructions/secrets, and
   allow clarification/unknown when uncertain. No tools/function-calling and no
   direct state access.
-* [ ] **T9.6.5** Flow: deterministic parser first; AI only for `unknown-verb` /
+* [x] **T9.6.5** Flow: deterministic parser first; AI only for `unknown-verb` /
   no-parse results; browser calls the bridge AI endpoint, validates the returned
   intent, then resolves targets and executes through the adapter. AI cannot
   override an ambiguity or missing-target clarification.
-* [ ] **T9.6.6** Add per-user/channel/global rate limits, timeout budget, max
+* [x] **T9.6.6** Add per-user/channel/global rate limits, timeout budget, max
   response size, and an explicit GM opt-in/disabled state. AI failures fall back
   to the deterministic help message; they never interrupt the VTT.
-* [ ] **T9.6.7** Privacy/security tests: hidden tokens/notes never appear in the
+* [x] **T9.6.7** Privacy/security tests: hidden tokens/notes never appear in the
   context; tokens/API keys never appear in prompts/logs; malformed/adversarial
   model output is rejected; prompt injection cannot add unknown verbs or force
   execution; AI-disabled mode makes no network call.
-* [ ] **T9.6.8** Tests with an injected fake provider covering valid intent,
+* [x] **T9.6.8** Tests with an injected fake provider covering valid intent,
   clarification, unknown, invalid JSON, unsupported verb, low confidence, timeout,
   rate limit, and context redaction. Optional live-provider check is manual.
 
@@ -641,7 +643,7 @@ src/discord/
   parser.js              Zork grammar + sequences + pronouns metadata
   resolver.js            player-visible target matching/ambiguity
   meta-commands.js       look / inventory / status / whoami / help
-  intent.js              shared intent schema + validation
+  ai-intent.js           shared AI intent schema, strict validator, command conversion
   ai-context.js          bounded player-safe AI context builder
   mapping.js             Discord-user ↔ player resolution/validation
   settings.js            GM localStorage settings and subscriptions
@@ -862,3 +864,51 @@ Existing files touched: `src/main.js` (GM bridge initialization), `src/commands.
   the manual checklist is in README. AI env settings + provider deliberately
   land in STORY 9.6 as its config task. Next: STORY 9.6 — optional AI
   interpretation.
+
+### 2026-12-14 — STORY 9.6 Optional AI Interpretation
+
+- Added `src/discord/ai-intent.js`: shared strict validator for action/clarify/unknown
+  forms, allowlisted verbs only, no extra fields, bounded strings, 0–1 confidence,
+  strict JSON parsing (no markdown fences), and conversion to the existing
+  resolver command shape. Low-confidence action intents are not executed.
+- Added `src/discord/ai-context.js`: hand-built bounded context with actor summary
+  (name/class/race/level, HP, AAC, conditions, load/bracket, movement, inventory
+  names), visible nearby objects, and the actor's own recent commands. Hidden
+  notes/tokens, other players' sheets/inventories, GM notes, map source/data URLs,
+  Discord IDs, credentials, and raw images are excluded; command IDs are redacted
+  and the total context is capped.
+- Added `tools/discord-bot/ai-provider.js`: dependency-free OpenAI-compatible
+  chat-completions call, system prompt treating player text as untrusted data,
+  no tools/function calling, strict shared validation, header-only API key,
+  response-size cap, aborting timeout, disabled mode with no network, and
+  per-user / per-channel / global sliding-window limits.
+- Config adds `OSR_AI_URL`, `OSR_AI_KEY`, `OSR_AI_MODEL`, `OSR_AI_TIMEOUT_MS`;
+  AI is enabled only when URL + key + model are all present. Startup logs only
+  enabled/disabled and the model, never keys; bridge `hello` advertises
+  `aiAvailable` only when a provider is configured.
+- Settings adds explicit GM `aiEnabled` (default false), exposed as **Allow AI
+  interpretation** in the Discord dialog and stored only in browser-local GM
+  settings. It never enters session state/exports.
+- Browser bridge flow: deterministic parser first; only `unknown-verb` triggers
+  a bridge `/ai/interpret` call. The browser rebuilds the redacted context, sends
+  it with authentication, re-validates the returned intent, resolves targets with
+  the normal resolver, executes through the adapter, commits the same Store
+  events, and caches the final response. Clarify/unknown, low confidence, AI
+  errors/timeouts/rate limits, invalid intents, and disabled or unavailable AI
+  fall back deterministically. Ambiguous/missing targets cannot be overridden by
+  the model.
+- Tests: `tests/discord-ai.test.js` (20 tests) covers intent shape/verb/confidence
+  rejection, strict model JSON, prompt injection, context redaction/bounds,
+  provider valid/clarify/unknown/invalid/timeout/rate-limit/response-size/disabled
+  behavior, no IDs/key in prompts, real provider-through-bridge execution,
+  deterministic-first, disabled/unavailable AI, clarifications, fallback,
+  ambiguity, missing targets, duplicate request caching, and context privacy.
+  `tests/discord-gateway.test.js` adds AI env validation (19 tests in that file).
+- Browser smoke: 7/7 — AI opt-in defaults off, save/connect advertises availability,
+  `!yank the torch` executes via AI and updates the existing player window, hidden
+  notes/IDs/credentials are absent from prompts/context, AI-off fallback makes no
+  provider call, no console errors.
+- `node --test`: 361 tests, 361 pass.
+- Live AI-provider check was not run in this environment (no API key); the
+  provider is covered with an injected fake OpenAI-compatible endpoint. Next:
+  STORY 9.7 — verification, documentation, and manual live pass.

@@ -15,6 +15,10 @@ import {
 import { createConversationMemory } from "./conversation.js";
 import { resolveActingPlayer } from "./mapping.js";
 import { executeMessage } from "./message-runner.js";
+import { executeIntent } from "./adapter.js";
+import { resolveCommand } from "./resolver.js";
+import { AI_MIN_CONFIDENCE, aiIntentToCommand, validateAiIntent } from "./ai-intent.js";
+import { buildAiContext } from "./ai-context.js";
 
 export class DiscordBridgeClient {
   constructor(store, settingsStore, {
@@ -25,6 +29,8 @@ export class DiscordBridgeClient {
     retryMaxMs = 30_000,
     resultCacheMs = 60_000,
     requestTimeoutMs = 15_000,
+    aiTimeoutMs = 15_000,
+    minAiConfidence = AI_MIN_CONFIDENCE,
     onStatus = null,
     memoryKey = null,
   } = {}) {
@@ -37,6 +43,8 @@ export class DiscordBridgeClient {
     this.retryMaxMs = retryMaxMs;
     this.resultCacheMs = resultCacheMs;
     this.requestTimeoutMs = requestTimeoutMs;
+    this.aiTimeoutMs = aiTimeoutMs;
+    this.minAiConfidence = minAiConfidence;
     this.onStatus = onStatus;
     this.status = "disconnected";
     this.statusMessage = "";
@@ -305,6 +313,17 @@ export class DiscordBridgeClient {
       return response;
     }
 
+    const aiResponse = await this.runAi(payload, mapping, result);
+    if (aiResponse) {
+      this.cacheResponse(requestId, aiResponse);
+      return aiResponse;
+    }
+    const response = this.commitResult(result, requestId);
+    this.cacheResponse(requestId, response);
+    return response;
+  }
+
+  commitResult(result, requestId) {
     const results = Array.isArray(result.results) ? result.results : [];
     const mutated = results.some((entry) => entry.log || (entry.events?.length ?? 0) > 0);
     let committed = [];
@@ -316,8 +335,7 @@ export class DiscordBridgeClient {
       committed = [...eventSet];
       this.store.commit(committed);
     }
-
-    const response = {
+    return {
       requestId,
       ok: Boolean(result.ok),
       status: result.status,
@@ -326,8 +344,135 @@ export class DiscordBridgeClient {
       events: committed,
       aiEligible: Boolean(result.aiEligible),
     };
-    this.cacheResponse(requestId, response);
-    return response;
+  }
+
+  shouldAttemptAi() {
+    return Boolean(this.settings.aiEnabled && this.hello?.aiAvailable && this.fetchImpl);
+  }
+
+  aiMessageResponse(requestId, status, message, deterministic) {
+    return {
+      requestId,
+      ok: false,
+      status,
+      message: message || deterministic.message,
+      intent: null,
+      events: [],
+      aiEligible: false,
+    };
+  }
+
+  async runAi(payload, mapping, deterministic) {
+    if (!deterministic?.aiEligible || !this.shouldAttemptAi()) return null;
+    const context = buildAiContext(this.store.state, mapping.player.id);
+    if (!context) return null;
+    const base = String(this.settings.bridgeUrl || "").replace(/\/$/, "");
+    if (!base) return null;
+
+    const requestId = payload.requestId;
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), this.aiTimeoutMs);
+    timer.unref?.();
+    let response;
+    try {
+      response = await this.fetchImpl(`${base}${BRIDGE_ROUTES.AI}`, {
+        method: "POST",
+        headers: {
+          [BRIDGE_HEADERS.AUTHORIZATION]: `Bearer ${this.settings.pairingToken}`,
+          [BRIDGE_HEADERS.PROTOCOL]: String(BRIDGE_PROTOCOL_VERSION),
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify({
+          requestId,
+          discordUserId: payload.discord?.userId ?? null,
+          channelId: payload.discord?.channelId ?? null,
+          text: payload.text,
+          context,
+        }),
+        signal: controller.signal,
+        cache: "no-store",
+      });
+    } catch {
+      return null;
+    } finally {
+      clearTimeout(timer);
+    }
+    if (!response.ok) return null;
+
+    let body;
+    try { body = await response.json(); } catch { return null; }
+    if (!body || body.ok === false) return null;
+    const candidate = body.intent ?? (body.type ? body : null);
+    if (!candidate) return null;
+    const validation = validateAiIntent(candidate);
+    if (!validation.ok) return null;
+    const intent = validation.intent;
+
+    if (intent.type === "clarify") {
+      return this.aiMessageResponse(requestId, "ai-clarify", intent.message, deterministic);
+    }
+    if (intent.type === "unknown") {
+      return this.aiMessageResponse(requestId, "ai-unknown", intent.message, deterministic);
+    }
+    if (intent.confidence < this.minAiConfidence) return null;
+
+    const command = aiIntentToCommand(intent);
+    if (!command) return null;
+    const key = payload.discord?.userId ?? mapping.player.id;
+    const resolved = resolveCommand(this.store.state, command, {
+      actingPlayerId: mapping.player.id,
+      memory: this.memory,
+      conversationKey: key,
+    });
+    if (!resolved.ok) {
+      return {
+        requestId,
+        ok: false,
+        status: resolved.status,
+        message: resolved.message,
+        intent: null,
+        events: [],
+        aiEligible: false,
+      };
+    }
+
+    const results = [];
+    let failed = null;
+    for (const resolvedIntent of resolved.intents) {
+      const outcome = executeIntent(this.store.state, resolvedIntent, {
+        actingPlayerId: mapping.player.id,
+        source: "discord",
+        requestId,
+      });
+      results.push({ ...outcome, intent: resolvedIntent, command });
+      if (!outcome.ok) {
+        failed = outcome;
+        break;
+      }
+      if (this.memory && (resolvedIntent.direct || resolvedIntent.indirect)) {
+        this.memory.remember(key, {
+          direct: resolvedIntent.direct,
+          indirect: resolvedIntent.indirect,
+        });
+      }
+    }
+
+    const ok = !failed;
+    const status = ok ? "ok" : (failed.status ?? "failed");
+    const message = results.map((entry) => entry.message).filter(Boolean).join("\n\n");
+    const events = [...new Set(results.flatMap((entry) => entry.events ?? []))];
+    const aiResult = {
+      ok,
+      status,
+      message,
+      results,
+      events,
+      intent: results.at(-1)?.intent ?? null,
+      aiEligible: false,
+      source: "discord",
+      requestId,
+    };
+    return this.commitResult(aiResult, requestId);
   }
 
   async postResponse(response) {

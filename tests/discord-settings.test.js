@@ -57,6 +57,7 @@ test("defaults are disabled, local, and versioned", () => {
   const settings = createDefaultSettings();
   assert.equal(settings.version, SETTINGS_VERSION);
   assert.equal(settings.enabled, false);
+  assert.equal(settings.aiEnabled, false);
   assert.equal(settings.bridgeUrl, DEFAULT_BRIDGE_URL);
   assert.equal(settings.pairingToken, "");
   assert.deepEqual(settings.bindings, []);
@@ -68,6 +69,7 @@ test("settings round-trip through an injected storage and reload", () => {
   const storage = memoryStorage();
   const settings = createDefaultSettings();
   settings.enabled = true;
+  settings.aiEnabled = true;
   settings.bridgeUrl = "http://127.0.0.1:9000/";
   settings.pairingToken = " token-123 ";
   settings.bindings = [{ discordUserId: "123456789012345678", discordLabel: "Alex", playerId: "player_aria" }];
@@ -78,6 +80,7 @@ test("settings round-trip through an injected storage and reload", () => {
   assert.equal(raw.version, 1);
   const reloaded = readSettings(storage);
   assert.equal(reloaded.enabled, true);
+  assert.equal(reloaded.aiEnabled, true);
   assert.equal(reloaded.bridgeUrl, "http://127.0.0.1:9000");
   assert.equal(reloaded.pairingToken, "token-123");
   assert.equal(reloaded.bindings[0].playerId, "player_aria");
@@ -88,6 +91,7 @@ test("hostile or oversized persisted settings are sanitized", () => {
   const raw = {
     version: 99,
     enabled: "yes",
+    aiEnabled: "yes",
     bridgeUrl: "javascript:alert(1)",
     pairingToken: "x".repeat(1000),
     bindings: [
@@ -111,6 +115,7 @@ test("hostile or oversized persisted settings are sanitized", () => {
   const clean = sanitizeSettings(raw);
   assert.equal(clean.version, 1);
   assert.equal(clean.enabled, false);
+  assert.equal(clean.aiEnabled, false);
   assert.equal(clean.bridgeUrl, DEFAULT_BRIDGE_URL);
   assert.equal(clean.pairingToken.length, 200);
   assert.deepEqual(clean.bindings, [

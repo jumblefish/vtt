@@ -8,6 +8,7 @@ import { pathToFileURL } from "node:url";
 import { parseConfig, usageText, DiscordConfigError } from "./config.js";
 import { createBridgeServer } from "./bridge-server.js";
 import { createDiscordApi } from "./discord-api.js";
+import { createAiProvider } from "./ai-provider.js";
 import { DiscordGatewayClient } from "./gateway.js";
 import { createBot } from "./bot.js";
 
@@ -24,11 +25,16 @@ export async function runBot({
   }
   if (!fetchImpl) throw new Error("This Node runtime does not provide fetch.");
 
+  const aiProvider = createAiProvider({
+    ...(config.ai ?? {}),
+    fetchImpl,
+  });
   const bridge = createBridgeServer({
     host: config.bridgeHost,
     port: config.bridgePort,
     token: config.bridgeToken,
     allowedOrigins: config.appOrigins,
+    onAiInterpret: aiProvider.available ? (request) => aiProvider.interpret(request) : null,
   });
   let started;
   try {
@@ -45,6 +51,9 @@ export async function runBot({
   } else {
     log(`Pairing token (shown once; enter it in the GM Discord settings): ${bridge.token}`);
   }
+  log(aiProvider.available
+    ? `AI interpreter: enabled (model ${config.ai.model}).`
+    : "AI interpreter: disabled (OSR_AI_URL, OSR_AI_KEY, and OSR_AI_MODEL must all be set).");
   log("Waiting for the GM browser and Discord…");
 
   const api = createDiscordApi({ token: config.token, fetchImpl });
@@ -82,7 +91,7 @@ export async function runBot({
     gateway.stop();
     await bridge.stop();
   };
-  return { config, api, bridge, gateway, bot, close };
+  return { config, api, aiProvider, bridge, gateway, bot, close };
 }
 
 async function main() {

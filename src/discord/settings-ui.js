@@ -139,6 +139,7 @@ export class DiscordSettingsUI {
     // Preserve any unsaved connection-field typing across list/player re-renders.
     const previous = {
       enabled: dialog.querySelector("#discord-enabled")?.checked,
+      aiEnabled: dialog.querySelector("#discord-ai-enabled")?.checked,
       url: dialog.querySelector("#discord-bridge-url")?.value,
       token: dialog.querySelector("#discord-token")?.value,
       clear: dialog.querySelector("#discord-clear-token")?.checked,
@@ -199,6 +200,8 @@ export class DiscordSettingsUI {
           <h3 class="discord-section-title">Bridge connection</h3>
           <form class="discord-connection-form">
             <label class="check-field"><input id="discord-enabled" type="checkbox" ${settings.enabled ? "checked" : ""} /> <span>Enable Discord bridge</span></label>
+            <label class="check-field"><input id="discord-ai-enabled" type="checkbox" ${settings.aiEnabled ? "checked" : ""} /> <span>Allow AI interpretation for unrecognized commands</span></label>
+            <p class="discord-muted">Sends only the acting character's bounded context to the bot's configured provider. Requires OSR_AI_URL, OSR_AI_KEY, and OSR_AI_MODEL.</p>
             <div class="form-field">
               <label for="discord-bridge-url">Bridge URL</label>
               <input id="discord-bridge-url" class="input" type="url" value="${escapeHtml(settings.bridgeUrl)}" placeholder="http://127.0.0.1:8137" autocomplete="off" />
@@ -250,10 +253,12 @@ export class DiscordSettingsUI {
 
     if (previous.enabled !== undefined) {
       const enabledEl = dialog.querySelector("#discord-enabled");
+      const aiEnabledEl = dialog.querySelector("#discord-ai-enabled");
       const urlEl = dialog.querySelector("#discord-bridge-url");
       const tokenEl = dialog.querySelector("#discord-token");
       const clearEl = dialog.querySelector("#discord-clear-token");
       if (enabledEl) enabledEl.checked = previous.enabled;
+      if (aiEnabledEl && previous.aiEnabled !== undefined) aiEnabledEl.checked = previous.aiEnabled;
       if (urlEl && previous.url !== undefined) urlEl.value = previous.url;
       if (tokenEl && previous.token) tokenEl.value = previous.token;
       if (clearEl && previous.clear !== undefined) clearEl.checked = previous.clear;
@@ -270,11 +275,13 @@ export class DiscordSettingsUI {
   saveConnection() {
     if (!this.dialog) return;
     const enabled = Boolean(this.dialog.querySelector("#discord-enabled")?.checked);
+    const aiEnabled = Boolean(this.dialog.querySelector("#discord-ai-enabled")?.checked);
     const url = this.dialog.querySelector("#discord-bridge-url")?.value ?? "";
     const token = this.dialog.querySelector("#discord-token")?.value ?? "";
     const clear = Boolean(this.dialog.querySelector("#discord-clear-token")?.checked);
     this.settingsStore.update((draft) => {
       draft.enabled = enabled;
+      draft.aiEnabled = aiEnabled;
       draft.bridgeUrl = cleanBridgeUrl(url);
       if (clear) draft.pairingToken = "";
       else if (token.trim()) draft.pairingToken = cleanToken(token);

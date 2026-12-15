@@ -116,6 +116,31 @@ Notes:
 - The bot token and pairing token are not saved into session exports. Pairing/bindings are browser-local GM settings.
 - Run `node tools/discord-bot/main.js --help` for the environment reference.
 
+### Optional AI interpretation
+
+The deterministic text parser always runs first. AI is an optional fallback for messages whose verb it does not recognize; AI never executes state directly.
+
+1. Configure the companion with an OpenAI-compatible chat-completions endpoint, key, and model (all three required; otherwise AI stays disabled and makes no external request):
+
+   ```bash
+   DISCORD_BOT_TOKEN='...' DISCORD_ALLOWED_CHANNELS='123456789012345678' \
+     OSR_AI_URL='https://api.openai.com/v1/chat/completions' \
+     OSR_AI_KEY='...' OSR_AI_MODEL='gpt-4o-mini' \
+     npm run discord-bot
+   ```
+
+   `OSR_AI_TIMEOUT_MS` sets the provider timeout (default 10000 ms).
+2. In the GM Discord dialog, check **Allow AI interpretation** and save the connection. This is an explicit GM opt-in; it is off by default. The bridge advertises AI availability to the browser, and the GM dialog only receives AI results when both the bot and this opt-in are enabled.
+3. A natural-language phrase such as `!yank the torch` can then become a supported intent. The browser validates it again, resolves targets against the current world, and executes it through the same adapter and Store path as any other command. Clarify/unknown results and ambiguous or missing targets do not execute.
+
+Privacy and safety:
+
+- The browser sends only a bounded context: the acting character's own summary (HP, AAC, conditions, load, movement, inventory names), nearby visible objects, and that actor's recent commands. Hidden notes/tokens, other players' inventories/notes, GM notes, map images, Discord IDs, and credentials are never included.
+- The bot provider does not read VTT state, has no tools or function-calling, sends the player message as untrusted data, and asks for one small JSON intent. The same strict validator is applied at the provider and again in the browser; unknown verbs, extra fields, out-of-range confidence, malformed JSON, and oversized responses are rejected.
+- AI results below the confidence threshold, timeouts, provider/API errors, rate limits, invalid intents, and disabled/unavailable AI fall back to the deterministic help reply. AI failures never interrupt the bridge or VTT.
+- Default provider limits are 5 requests per Discord user, 10 per channel, and 30 globally per minute. Model output is capped and the provider timeout defaults to 10 seconds. The AI API key is header-only and is never put into prompts, logs, or session exports.
+- Low-confidence action intents are not executed; use explicit wording or ask for clarification.
+
 ## Project layout
 
 ```

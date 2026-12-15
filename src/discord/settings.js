@@ -102,6 +102,7 @@ export function createDefaultSettings() {
   return {
     version: SETTINGS_VERSION,
     enabled: false,
+    aiEnabled: false,
     bridgeUrl: DEFAULT_BRIDGE_URL,
     pairingToken: "",
     bindings: [],
@@ -115,6 +116,7 @@ export function sanitizeSettings(raw) {
   return {
     version: SETTINGS_VERSION,
     enabled: raw.enabled === true,
+    aiEnabled: raw.aiEnabled === true,
     bridgeUrl: cleanBridgeUrl(raw.bridgeUrl),
     pairingToken: cleanToken(raw.pairingToken),
     bindings: cleanBindings(raw.bindings),

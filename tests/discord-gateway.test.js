@@ -88,9 +88,37 @@ test("config failures are clear and never echo the bot token", () => {
   assert.throws(() => parseConfig({ ...BASE_ENV, OSR_APP_ORIGINS: "ftp://bad.test" }), /OSR_APP_ORIGINS/);
 });
 
+test("AI env is enabled only when URL, key, and model are all present", () => {
+  const full = parseConfig({
+    ...BASE_ENV,
+    OSR_AI_URL: "https://ai.example/v1/chat/completions",
+    OSR_AI_KEY: "ai-secret-key",
+    OSR_AI_MODEL: "model-x",
+    OSR_AI_TIMEOUT_MS: "12000",
+  });
+  assert.deepEqual(full.ai, {
+    url: "https://ai.example/v1/chat/completions",
+    key: "ai-secret-key",
+    model: "model-x",
+    timeoutMs: 12000,
+  });
+  assert.equal(parseConfig({ ...BASE_ENV, OSR_AI_URL: "https://ai.example/v1/chat/completions" }).ai, null);
+  assert.equal(parseConfig({ ...BASE_ENV, OSR_AI_KEY: "only-key" }).ai, null);
+  assert.throws(() => parseConfig({ ...BASE_ENV, OSR_AI_URL: "ftp://bad.test" }), /OSR_AI_URL/);
+  assert.throws(() => parseConfig({ ...BASE_ENV, OSR_AI_TIMEOUT_MS: "5" }), /OSR_AI_TIMEOUT_MS/);
+  let error;
+  try {
+    parseConfig({ ...BASE_ENV, OSR_AI_URL: "http://user:pass@ai.example/v1" });
+  } catch (caught) {
+    error = caught;
+  }
+  assert.ok(error);
+  assert.equal(error.message.includes("user:pass"), false);
+});
+
 test("usage text documents the required setup without secrets", () => {
   const text = usageText();
-  for (const key of ["DISCORD_BOT_TOKEN", "DISCORD_ALLOWED_CHANNELS", "OSR_BRIDGE_TOKEN", "OSR_APP_ORIGINS", "Node 22+"]) {
+  for (const key of ["DISCORD_BOT_TOKEN", "DISCORD_ALLOWED_CHANNELS", "OSR_BRIDGE_TOKEN", "OSR_APP_ORIGINS", "OSR_AI_URL", "OSR_AI_KEY", "OSR_AI_MODEL", "Node 22+"]) {
     assert.ok(text.includes(key), key);
   }
 });

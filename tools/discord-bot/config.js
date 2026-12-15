@@ -93,6 +93,31 @@ export function parseConfig(env = process.env) {
     errors.push("DISCORD_MAX_QUEUE must be an integer between 1 and 50.");
   }
 
+  const aiUrl = clean(env.OSR_AI_URL);
+  const aiKey = clean(env.OSR_AI_KEY);
+  const aiModel = clean(env.OSR_AI_MODEL);
+  const aiTimeoutRaw = clean(env.OSR_AI_TIMEOUT_MS) || "10000";
+  const aiTimeoutMs = Number(aiTimeoutRaw);
+  if (!Number.isInteger(aiTimeoutMs) || aiTimeoutMs < 1000 || aiTimeoutMs > 60000) {
+    errors.push("OSR_AI_TIMEOUT_MS must be an integer between 1000 and 60000.");
+  }
+  if (aiUrl) {
+    try {
+      const url = new URL(aiUrl);
+      if (!/^https?:$/.test(url.protocol) || url.username || url.password) {
+        throw new Error("unsupported URL");
+      }
+      if (aiUrl.length > 500) throw new Error("too long");
+    } catch {
+      errors.push("OSR_AI_URL must be an http(s) URL without credentials.");
+    }
+  }
+  if (aiKey && aiKey.length > 2000) errors.push("OSR_AI_KEY is too long.");
+  if (aiModel && aiModel.length > 120) errors.push("OSR_AI_MODEL is too long.");
+  const ai = aiUrl && aiKey && aiModel
+    ? { url: aiUrl, key: aiKey, model: aiModel, timeoutMs: aiTimeoutMs }
+    : null;
+
   if (errors.length) throw new DiscordConfigError(errors.join(" "));
 
   const intents = INTENT.GUILDS | INTENT.GUILD_MESSAGES | INTENT.MESSAGE_CONTENT
@@ -110,6 +135,7 @@ export function parseConfig(env = process.env) {
     allowDms,
     intents,
     maxQueuePerChannel,
+    ai,
   };
 }
 
@@ -133,6 +159,12 @@ Optional environment:
   OSR_BRIDGE_TOKEN           Pairing token; generated and shown once if absent
   OSR_APP_ORIGINS            Comma-separated allowed browser origins
                              (default: http://127.0.0.1:8123, http://localhost:8123)
+  OSR_AI_URL                 OpenAI-compatible chat-completions endpoint
+  OSR_AI_KEY                 AI provider API key (never commit or print it)
+  OSR_AI_MODEL               AI model name
+  OSR_AI_TIMEOUT_MS          AI request timeout in ms (default: 10000)
+                             The three OSR_AI_URL/KEY/MODEL values are all required;
+                             otherwise AI interpretation is disabled.
 
 The bot requires Node 22+ (global WebSocket/fetch), plus the GM browser window
 connected to the bridge. No npm packages are used.`;
