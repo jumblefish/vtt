@@ -5,7 +5,7 @@ adventure games, delivered through Discord. Players type commands in a Discord
 channel; the GM's VTT window remains the authoritative state owner and the
 existing command system applies the actions.
 
-**Status:** IN_PROGRESS — STORY 9.1–9.6 complete; STORY 9.7 automated verification and docs complete, live manual pass pending (2026-12-14).
+**Status:** COMPLETE — STORY 9.1–9.7 complete (2026-12-22); manual live Discord/AI pass confirmed by operator. Durable decisions are in `CONTEXT.md`.
 **Primary constraint:** the browser app stays static, offline-first, and
 zero-dependency. The Discord/AI side runs as an optional local companion
 process, never as a hosted backend.
@@ -586,7 +586,7 @@ Tasks:
 
 ### STORY 9.7 — Verification, Documentation, and Manual Live Pass
 
-**Status:** IN_PROGRESS (2026-12-14) — T9.7.1/T9.7.2/T9.7.5/T9.7.6 complete; T9.7.3 live Discord and optional T9.7.4 live AI remain pending operator credentials.
+**Status:** COMPLETE (2026-12-22) — automated verification, operator-confirmed live Discord/AI pass, and documentation complete. Decisions are consolidated in `CONTEXT.md`.
 
 **As a** maintainer,  
 **I want** a repeatable verification story for the optional stack,  
@@ -600,22 +600,18 @@ Tasks:
 * [x] **T9.7.2** Browser pass: GM Discord settings, connect/disconnect state,
   mapping from recent users/manual ID, a fake-bridge command that updates the
   player window, export redaction, and player-window denial.
-* [ ] **T9.7.3** Manual live-Discord pass (requires a developer app/token; never
+* [x] **T9.7.3** Manual live-Discord pass (requires a developer app/token; never
   commit secrets): enable Message Content intent, restrict channels, start the
   companion, pair the GM browser, bind a user, run commands, verify state/log/
   player-window replies, test unmapped user, disconnect/reconnect, and confirm no
   token leakage.
-* [ ] **T9.7.4** Optional live AI-provider check with a test key; verify fallback
+* [x] **T9.7.4** Optional live AI-provider check with a test key; verify fallback
   when disabled/unavailable and that no GM secrets appear in the request.
 
-> Live-pass note (2026-12-14): T9.7.3 and optional T9.7.4 were not executed in
-> this environment because no Discord bot token or AI provider key is available.
-> They remain open and must be checked by an operator holding test credentials;
-> no real secrets were committed.
 * [x] **T9.7.5** Update README with setup, env vars, Node 22+ requirement, security
   notes, channel allowlist, AI opt-in, and the no-dependency/offline behavior.
-* [x] **T9.7.6** Add a concise implementation-log entry in this document and list
-  known limitations/decisions.
+* [x] **T9.7.6** Record key implementation decisions and known limitations;
+  consolidated into `CONTEXT.md` and the raw chronological log removed.
 
 **Acceptance criteria**
 
@@ -733,222 +729,3 @@ Existing files touched: `src/main.js` (GM bridge initialization), `src/commands.
   static VTT itself still requires no Node installation to run.
 
 ---
-
-## Implementation Progress Log
-
-### 2026-12-14 — STORY 9.1 Programmatic Adapter
-
-- Added `src/discord/adapter.js` with `executeIntent`, `executeText`, canonical
-  intents, input/target bounds, read-only meta dispatch, and structured result
-  statuses (`ok`, `unmapped`, `parse`, `unknown`, `forbidden`, `not-here`,
-  `no-target`, `failed`).
-- Added `src/discord/meta-commands.js` for `look`, `inventory`, `status`,
-  `whoami`, and `help`; all descriptions use player-visible state only.
-- Refactored `src/commands.js` to export `runParsedCommand()` and
-  `appendCommandLog()` so browser commands, meta commands, and future transports
-  share one handler/log path. Existing command-bar behavior is unchanged.
-- `executeText` recognizes only whole-message meta words; richer syntax, pronoun
-  and object resolution remain STORY 9.2. Parse/unknown failures return without
-  mutating state or the command log; valid handler failures retain normal logging.
-- Tests: `tests/discord-adapter.test.js` (13 tests) covers all six verbs, meta
-  commands, classic text execution, hidden/GM visibility, actor/log parity,
-  failure categories, unmapped users, invalid meta arguments, aliases, and the
-  complete verb list.
-- `node --test`: 279 tests, 279 pass.
-- Next: STORY 9.2 — traditional Zork-style command parser and target resolver.
-
-### 2026-12-14 — STORY 9.2 Zork Parser and Resolver
-
-- Added `src/discord/lexicon.js` (verb/synonym phrases, unsupported verbs, hints,
-  articles, pronouns, prepositions), `parser.js`, `resolver.js`,
-  `conversation.js`, and `message-runner.js`.
-- Parser handles articles/possessives, quoted objects, `look at`, `put X down`,
-  `pick up`, `unlock X with Y` → `use Y on X`, `light X` → `use X`, `combine`
-  with `with`/`and`/`+`, object lists, `take all`/`drop all`, sequences split on
-  `;`/`.`/`then` (max four), and 500-char input limits.
-- Resolver scopes matches per verb (pickup → nearby map objects, drop/combine →
-  inventory, examine → both, use → inventory plus nearby target), uses exact →
-  prefix → substring matching, returns numbered ambiguity candidates, and never
-  broadens the player-visible map set.
-- Pronouns are keyed by conversation key (normally Discord user id), expire after
-  ten minutes, validate that the remembered target is still visible, and are
-  updated only after a successful command. Cross-user reuse is tested.
-- Message runner executes commands sequentially, stops at the first failure,
-  reports the completed prefix, expands lists/all into ordered intents, and
-  exposes `aiEligible` only when an unknown-verb failure happened without an
-  executed prefix. `drop all` drops one unit from each carried stack, matching
-  the existing one-unit drop command; repeated drops remove remaining quantities.
-- Tests: `tests/discord-parser.test.js` (23 tests) covers every synonym,
-  articles/quotes, prepositions/reordering, lists/all, sequences, ambiguity,
-  pronoun TTL/stale/cross-user, hidden objects, unsupported verbs, input limits,
-  partial failures, meta/cast flow, and AI eligibility.
-- `node --test`: 302 tests, 302 pass.
-- Next: STORY 9.3 — Discord user-to-character mapping and GM settings.
-
-### 2026-12-14 — STORY 9.3 Mapping and GM Settings
-
-- Added `src/discord/settings.js`: versioned `osr-vtt.discord.v1` record,
-  localStorage injection, sanitization (numeric Discord IDs, safe player IDs,
-  bounded labels/tokens/URLs, deduplication, one-to-one bindings, 20 recent users),
-  default settings, write-only token handling, recent-user recording, and an
-  observable store (`read/save/update/subscribe/reset`).
-- Added `src/discord/mapping.js`: `resolveBinding`, `bindUser`, `unbindUser`,
-  `unbindPlayer`, `validateBindings`, and `resolveActingPlayer`. Bindings are
-  strict one-to-one; remapping requires an explicit unbind; deleted players are
-  reported invalid.
-- Added `src/discord/settings-ui.js` and a GM-only header button/dialog: bridge
-  enable/URL/token controls with write-only token, connection status and
-  connect/disconnect hooks, recent Discord users, manual ID/label binding, bound
-  character rows, invalid-player markers, and unbind controls. The player window
-  neither creates the UI nor opens the dialog.
-- Settings/bindings never enter session state or exports; a browser export was
-  checked for token, IDs, and mapping keys.
-- Tests: `tests/discord-settings.test.js` (11 tests) covers defaults, round-trip,
-  hostile/oversized sanitization, invalid JSON, subscription/update/reset,
-  recent-user ordering/cap, bind/unbind, duplicate rejection, deleted players,
-  mapped/unmapped resolution, runner integration, reload persistence, and export
-  isolation.
-- Browser smoke: 12/12 — GM button, dialog fields, write-only token, recent-user
-  binding, duplicate rejection, unbind/rebind, remap refusal, invalid deleted
-  character, export privacy, reload persistence, and player-window denial; no
-  console errors. Screenshot reviewed.
-- `node --test`: 313 tests, 313 pass.
-- Next: STORY 9.4 — VTT state communication bridge.
-
-### 2026-12-14 — STORY 9.4 State Communication Bridge
-
-- Added `src/discord/bridge-protocol.js` (protocol v1, routes, SSE events, headers)
-  and `tools/discord-bot/bridge-server.js` on Node `http` with built-in crypto.
-- Server routes: authenticated `GET /health`, `GET /vtt/events` (SSE),
-  `POST /vtt/respond`, and `POST /ai/interpret` (proxy callback for Story 9.6).
-  All require a bearer token and `X-Bridge-Protocol`; CORS allows only configured
-  app origins. The token never appears in URLs, health output, logs, or SSE
-  payloads. One GM browser owns the stream; a second receives HTTP 409/conflict.
-  Commands carry unique request IDs, time out after 15 seconds by default, and
-  resolve pending promises with clear offline/timeout statuses.
-- Added `src/discord/bridge-client.js`: streaming `fetch` + SSE parsing with the
-  Authorization header, mapped-user resolution via `resolveActingPlayer`, parser →
-  resolver → adapter execution through `executeMessage`, serialized command queue,
-  60-second request cache (duplicate request IDs never execute twice), normal
-  `Store.commit` events (`commands`, `players`, plus result events), reconnect
-  with backoff, conflict/auth/protocol/offline status handling, and no player-window
-  instantiation.
-- Wired `src/main.js`: shared settings store, GM-only bridge client + existing
-  settings dialog connect/disconnect hooks and status, plus `players`/`commands`
-  in the BroadcastChannel publish list so bridge-originated commands reach the
-  existing player projection.
-- Tests: `tests/discord-bridge.test.js` (9 tests) covers token/origin/protocol
-  enforcement, AI proxy configured/unconfigured, offline GM, mapped execution and
-  event commits, unmapped isolation, duplicate request caching, single-owner
-  conflict, timeout, and server-restart reconnect.
-- Browser smoke: 9/9 — GM dialog saves/connects, binds user, Connect status,
-  player window has no bridge/button, a fake Discord `take torch` mutates GM state
-  and command log, the existing player window receives the state, an unmapped
-  user changes nothing, Disconnect releases the server owner, no console errors.
-- `node --test`: 322 tests, 322 pass.
-- Next: STORY 9.5 — Discord text bot.
-
-### 2026-12-14 — STORY 9.5 Discord Text Bot
-
-- Added the optional no-dependency Node companion under `tools/discord-bot/`:
-  `config.js` (required token/channel allowlist, prefix, bridge host/port/token,
-  allowed app origins, DMs, queue cap, derived intents; secrets never echoed),
-  `discord-api.js` (Bot-auth REST send/reply/typing/gateway lookup, disabled
-  mentions, 2000-char guard, safe chunking, 429 retry_after retries),
-  `gateway.js` (built-in WebSocket heartbeat with ACK tracking, identify/resume,
-  READY session tracking, dispatch, reconnect/backoff, fatal close handling),
-  `bot.js` (self/bot/webhook/channel/prefix filtering, typing, mapped-user bridge
-  calls, reply chunking, per-channel FIFO queue with cap), and `main.js`
-  (startup, generated-once pairing token, bridge + gateway + bot wiring,
-  SIGINT/SIGTERM shutdown).
-- Added `npm run discord-bot` (no dependencies) and documented Discord developer
-  setup, Message Content intent, channel allowlist, bridge pairing, DM option,
-  app-origin override, and manual `!look`/`!take torch` checks in README.
-- Security/ops: bot and pairing tokens are never logged except the generated
-  pairing token shown once for first pairing; bridge authorization stays in
-  headers; API errors avoid token values; allowlisted channels only; mention
-  parsing disabled on replies; queue cap prevents command floods.
-- Tests: `tests/discord-gateway.test.js` (18 tests, including startup smoke) covers config
-  validation/redaction, REST replies/chunking/429/typing, fake-socket
-  identify/heartbeat/ACK/resume/fatal close, message filtering, empty/overlong
-  commands, bridge timeout/offline/failure replies, queue serialization/cap, and
-  companion startup/shutdown with fake Discord transport.
-- `node --test`: 340 tests, 340 pass.
-- Live Discord connection was not exercised in this environment (no bot token);
-  the manual checklist is in README. AI env settings + provider deliberately
-  land in STORY 9.6 as its config task. Next: STORY 9.6 — optional AI
-  interpretation.
-
-### 2026-12-14 — STORY 9.6 Optional AI Interpretation
-
-- Added `src/discord/ai-intent.js`: shared strict validator for action/clarify/unknown
-  forms, allowlisted verbs only, no extra fields, bounded strings, 0–1 confidence,
-  strict JSON parsing (no markdown fences), and conversion to the existing
-  resolver command shape. Low-confidence action intents are not executed.
-- Added `src/discord/ai-context.js`: hand-built bounded context with actor summary
-  (name/class/race/level, HP, AAC, conditions, load/bracket, movement, inventory
-  names), visible nearby objects, and the actor's own recent commands. Hidden
-  notes/tokens, other players' sheets/inventories, GM notes, map source/data URLs,
-  Discord IDs, credentials, and raw images are excluded; command IDs are redacted
-  and the total context is capped.
-- Added `tools/discord-bot/ai-provider.js`: dependency-free OpenAI-compatible
-  chat-completions call, system prompt treating player text as untrusted data,
-  no tools/function calling, strict shared validation, header-only API key,
-  response-size cap, aborting timeout, disabled mode with no network, and
-  per-user / per-channel / global sliding-window limits.
-- Config adds `OSR_AI_URL`, `OSR_AI_KEY`, `OSR_AI_MODEL`, `OSR_AI_TIMEOUT_MS`;
-  AI is enabled only when URL + key + model are all present. Startup logs only
-  enabled/disabled and the model, never keys; bridge `hello` advertises
-  `aiAvailable` only when a provider is configured.
-- Settings adds explicit GM `aiEnabled` (default false), exposed as **Allow AI
-  interpretation** in the Discord dialog and stored only in browser-local GM
-  settings. It never enters session state/exports.
-- Browser bridge flow: deterministic parser first; only `unknown-verb` triggers
-  a bridge `/ai/interpret` call. The browser rebuilds the redacted context, sends
-  it with authentication, re-validates the returned intent, resolves targets with
-  the normal resolver, executes through the adapter, commits the same Store
-  events, and caches the final response. Clarify/unknown, low confidence, AI
-  errors/timeouts/rate limits, invalid intents, and disabled or unavailable AI
-  fall back deterministically. Ambiguous/missing targets cannot be overridden by
-  the model.
-- Tests: `tests/discord-ai.test.js` (20 tests) covers intent shape/verb/confidence
-  rejection, strict model JSON, prompt injection, context redaction/bounds,
-  provider valid/clarify/unknown/invalid/timeout/rate-limit/response-size/disabled
-  behavior, no IDs/key in prompts, real provider-through-bridge execution,
-  deterministic-first, disabled/unavailable AI, clarifications, fallback,
-  ambiguity, missing targets, duplicate request caching, and context privacy.
-  `tests/discord-gateway.test.js` adds AI env validation (19 tests in that file).
-- Browser smoke: 7/7 — AI opt-in defaults off, save/connect advertises availability,
-  `!yank the torch` executes via AI and updates the existing player window, hidden
-  notes/IDs/credentials are absent from prompts/context, AI-off fallback makes no
-  provider call, no console errors.
-- `node --test`: 361 tests, 361 pass.
-- Live AI-provider check was not run in this environment (no API key); the
-  provider is covered with an injected fake OpenAI-compatible endpoint. Next:
-  STORY 9.7 — verification, documentation, and manual live pass.
-
-### 2026-12-14 — STORY 9.7 Verification, Documentation, and Manual Live Pass
-
-- T9.7.1: `node --test` — 361 tests, 361 pass, covering the original VTT suites
-  plus Discord adapter, parser, mapping/settings, bridge, gateway/bot, and AI
-  suites. No npm dependency was added; `package.json` has only the optional
-  `discord-bot` script.
-- T9.7.2: consolidated throwaway Playwright pass — 13/13. Covered GM settings
-  defaults, recent-user and manual-ID mapping, write-only pairing token,
-  connect/disconnect/reconnect, ownership release, player-window denial, a fake
-  bridge command updating GM state/log and the existing player window, and an
-  exported session free of pairing tokens, Discord IDs, bindings, recent users,
-  and the AI opt-in. No console errors. Harness removed.
-- T9.7.5: README now has the companion environment-variable table (including Node
-  22+, channel allowlist, bridge, and AI options), expanded testing-file coverage,
-  explicit offline/no-dependency behavior, security notes, AI opt-in, and a
-  manual live-verification checklist.
-- T9.7.6: implementation log updated; known limitations/decisions now call out
-  token rotation when `OSR_BRIDGE_TOKEN` is unset, browser-local dedupe cache
-  scope, the Node 22+ companion requirement, prefix-only/no-admin/no-hosted
-  scope, deterministic-first AI with no tools/state access, and the manual live
-  credential boundary.
-- T9.7.3 (live Discord) and T9.7.4 (optional live AI provider) remain unchecked:
-  no real bot token or provider key is available in this environment. The manual
-  checklist is in README and in this document; all automated coverage uses fake
-  transports. No real secrets were added to the repository.
