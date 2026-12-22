@@ -1,79 +1,188 @@
 
-Multi-Agent Implementation Plan: Role Permissions and Session Management
+Multi-Agent Implementation Plan: Role Permissions, Campaign Management, and Session Persistence
 
 Project: Jumblefish VTT
-Features: Role-Based Permissions, Character Ownership, Action Approval, Object-Level Access Control, Session Persistence and Recovery
 Status: Proposed
-Implementation strategy: Parallel multi-agent development
-Primary objective: Establish a secure, flexible multiplayer permission system and a reliable campaign persistence and recovery system while preserving existing VTT functionality.
-
-PART 1 — ROLE PERMISSIONS AND ACCESS CONTROL
+Implementation Strategy: Orchestrated, milestone-based multi-agent development
 
 1. Objectives
 
-Implement a centralized permission system that determines what each connected user can view, modify, control, and approve.
+Implement a secure multiplayer permission system and reliable campaign persistence and recovery system while preserving existing VTT functionality.
 
-The system must support four primary roles:
+The implementation covers two major areas:
 
-Role | Permissions
-GM | Full access to all campaign functionality
-Player | View map, move own token, view and manage own character
-Spectator | Read-only player view
-Assistant GM | Manage selected GM functions
+Part A — Role Permissions and Access Control
 
-The system must support both role-based permissions and individual object-level permissions.
+- Role-based campaign permissions.
+- Character ownership and field-level permissions.
+- Token ownership and movement permissions.
+- Map note visibility and editing permissions.
+- GM and Assistant GM permission management.
+- Configurable player action approval.
+- Secure enforcement of permissions across all mutation pathways.
 
-Core requirements:
+Part B — Session Management and Persistence
 
-- Centralized permission evaluation.
-- Character ownership enforcement.
-- Token ownership enforcement.
-- Note visibility and editing permissions.
-- GM approval and rejection of player actions.
+- Improved IndexedDB persistence.
+- Reliable save-state tracking.
+- Automatic campaign snapshots.
+- Session history and version restoration.
+- Recovery from interrupted saves.
+- Import validation and campaign overwrite protection.
+
+The existing application architecture and IndexedDB implementation should be preserved wherever practical. Avoid unnecessary rewrites or changes to unrelated functionality.
+
+2. Multi-Agent Development Strategy
+
+2.1 Operating Model
+
+Use one orchestrating agent responsible for architecture, planning, coordination, and integration, supported by specialized implementation agents and an independent QA/security reviewer.
+
+Do not divide the project into numerous independent agents that all modify shared application infrastructure.
+
+The orchestrator owns the overall implementation strategy and delegates bounded tasks with explicit inputs, outputs, and acceptance criteria.
+
+Agent Responsibilities
+
+Agent | Primary Responsibility
+Orchestrator | Architecture, planning, coordination, integration
+Agent 1 | Permission and authorization core
+Agent 2 | Character, token, note, and action workflows
+Agent 3 | Persistence, snapshots, recovery, and import
+Agent 4 | User interface and user workflows
+QA/Security Reviewer | Independent testing, security review, regression detection
+
+Agents may be spawned dynamically for research, codebase exploration, testing, or specialized reviews. These are supporting assignments, not additional permanent ownership areas.
+
+2.2 Orchestrator Responsibilities
+
+The orchestrator must:
+
+1. Inspect the existing repository before assigning implementation work.
+2. Identify application architecture, frameworks, state management, persistence, and existing conventions.
+3. Identify shared dependencies and integration points.
+4. Establish implementation contracts before parallel development begins.
+5. Divide work into independently implementable tasks.
+6. Assign explicit ownership of files and subsystems.
+7. Prevent conflicting modifications to shared files.
+8. Review agent findings and implementation proposals.
+9. Coordinate integration continuously.
+10. Run the full test suite after each major milestone.
+11. Resolve disagreements between agents using the existing architecture and project requirements.
+12. Ensure all changes preserve existing functionality.
+13. Maintain a single authoritative implementation checklist.
+14. Produce a final implementation and verification report.
+
+The orchestrator should not blindly accept agent-generated implementations. Every implementation must be reviewed and validated.
+
+2.3 Mandatory Agent Operating Rules
+
+All agents must follow these rules:
+
+- Inspect existing code before proposing changes.
+- Follow existing project conventions unless there is a documented reason to change them.
+- Do not independently redesign shared architecture.
+- Do not modify another agent's owned subsystem without coordination.
+- Do not duplicate existing functionality.
+- Do not introduce dependencies without justification.
+- Do not make speculative changes outside the assigned scope.
+- Add or update tests alongside implementation.
+- Document new APIs and important architectural decisions.
+- Report assumptions, unresolved questions, and integration requirements.
+- Run relevant tests before reporting completion.
+- Never claim functionality is implemented without verifying it.
+
+Parallel Development Rules
+
+Parallel implementation is permitted only when subsystem boundaries are sufficiently clear.
+
+When agents need to modify the same files:
+
+1. The orchestrator establishes a single owner.
+2. Other agents provide proposed changes or patches to that owner.
+3. Shared changes are integrated centrally.
+4. Integration conflicts are resolved before additional dependent work proceeds.
+
+Use separate branches or isolated worktrees when supported by the development environment.
+
+Avoid parallelizing changes to shared state management, persistence infrastructure, permission evaluation, or central application initialization.
+
+3. Phase 0 — Repository Discovery and Architecture Assessment
+
+Priority: Critical
+
+This phase must be completed before implementation begins.
+
+Orchestrator
+
+Inspect the repository and establish an accurate understanding of the existing application.
+
+Supporting Agent Assignments
+
+Discovery Agent A — Application Architecture
+
+- Identify the application entry points.
+- Map major components and modules.
+- Identify state management architecture.
+- Identify campaign, user, character, token, and note data structures.
+- Identify existing multiplayer and session functionality.
+- Identify existing command and mutation pathways.
+
+Discovery Agent B — Persistence Architecture
+
+- Identify IndexedDB implementation.
+- Identify database schemas and object stores.
+- Identify existing save and load operations.
+- Identify import/export functionality.
+- Identify campaign serialization and deserialization.
+- Identify existing backup or recovery mechanisms.
+
+Discovery Agent C — Security and Permissions
+
+- Identify existing authentication and user identity mechanisms.
+- Identify campaign membership and role concepts.
+- Identify all state mutation pathways.
+- Identify current permission checks.
+- Identify potential information disclosure pathways.
+- Identify any existing security assumptions.
+
+Deliverables
+
+- Architecture overview.
+- Relevant source-file inventory.
+- Existing data model documentation.
+- Persistence architecture assessment.
+- Authorization pathway inventory.
+- Dependency and integration map.
+- Identified risks and compatibility concerns.
+
+Acceptance Criteria
+
+The orchestrator must understand how the current application works before approving the implementation architecture.
+
+Do not assume that proposed data structures in this document match the existing application.
+
+4. Phase 1 — Architecture and Implementation Contracts
+
+Priority: Critical
+
+The orchestrator establishes the shared architectural contracts used by all implementation agents.
+
+These contracts should be reviewed before parallel implementation begins.
+
+4.1 Permission Architecture
+
+Establish a centralized authorization model supporting:
+
+- Campaign roles.
+- Individual resource ownership.
+- Explicit object-level permissions.
+- Field-level permissions.
 - Configurable Assistant GM permissions.
-- Protection against unauthorized modifications.
-- Consistent permission enforcement across UI and application logic.
-- Compatibility with existing single-player and campaign workflows.
+- Default-deny behavior.
+- Campaign isolation.
 
-2. Permission Architecture
-
-Implement a centralized access-control architecture.
-
-text
-
-CAMPAIGN
-  |
-  └── USERS
-       |
-       ├── GM
-       |    └── Full campaign access
-       |
-       ├── Assistant GM
-       |    └── Assigned GM permissions
-       |
-       ├── Player
-       |    ├── Own character sheet
-       |    ├── Own token
-       |    └── Player-visible map
-       |
-       └── Spectator
-            └── Read-only player view
-
-ACCESS CONTROL
-  |
-  ├── Role permissions
-  ├── Character ownership
-  ├── Token permissions
-  ├── Note permissions
-  ├── Action approval
-  └── Visibility restrictions
-
-
-2.1 Central Permission Service
-
-Create a centralized permission service responsible for evaluating access requests.
-
-Suggested API:
+Suggested conceptual API:
 
 js
 
@@ -83,128 +192,170 @@ getUserRole(userId, campaignId)
 
 getUserPermissions(userId, campaignId)
 
-getResourcePermissions(resourceId)
-
-setResourcePermissions(resourceId, permissions)
+getResourcePermissions(resource)
 
 isResourceOwner(userId, resource)
 
-canModifyCharacter(userId, characterId)
 
-canControlToken(userId, tokenId)
+These are conceptual interfaces, not mandatory function signatures. Adapt them to the existing application architecture.
 
-canViewNote(userId, noteId)
+All authorization-sensitive operations must be enforced in the underlying application logic, not just the UI.
 
+4.2 Persistence Architecture
 
-All permission-sensitive operations must use this service.
+Preserve IndexedDB as the primary persistence foundation.
 
-The UI must not be treated as the security boundary. Authorization must also be enforced in the underlying state mutation and persistence pathways.
+Establish shared contracts for:
 
-3. Agent Assignments
+- Save lifecycle.
+- Save status.
+- Snapshot creation.
+- Snapshot metadata.
+- Snapshot retention.
+- Recovery detection.
+- Version restoration.
+- Import validation.
 
-Agent 1 — Role and Permission Core
+The save manager and snapshot manager must use a consistent representation of campaign state and successful persistence.
+
+4.3 Integration Contracts
+
+Before implementation, document:
+
+- Shared data structures.
+- Module interfaces.
+- Event and notification mechanisms.
+- Persistence boundaries.
+- Error handling conventions.
+- Test expectations.
+- Migration and backward-compatibility requirements.
+
+Deliverable: An architecture decision record and approved implementation contracts.
+
+5. Phase 2 — Parallel Core Implementation
+
+Once contracts are approved, implementation agents may work concurrently on independent subsystems.
+
+Agent 1 — Permission and Authorization Core
 
 Priority: Critical
-Ownership: Permission architecture and role definitions
+Ownership: Centralized permission architecture.
 
-Tasks
+Responsibilities
 
-- [ ]Inspect existing user, campaign, and session state structures.
-- [ ]Define the four primary roles.
-- [ ]Implement a centralized permission registry.
-- [ ]Define permission identifiers and resource types.
+- [ ]Implement centralized permission evaluation.
+- [ ]Define role identifiers and permission identifiers.
 - [ ]Implement role-to-permission mappings.
-- [ ]Implement permission evaluation.
+- [ ]Implement campaign-specific role assignments.
+- [ ]Support configurable Assistant GM permissions.
+- [ ]Implement object-level permission evaluation.
 - [ ]Implement permission inheritance where appropriate.
 - [ ]Implement explicit permission overrides.
-- [ ]Implement default-deny behavior for unauthorized operations.
-- [ ]Ensure GM permissions cannot accidentally be restricted by player-level settings.
-- [ ]Support configurable Assistant GM permissions.
-- [ ]Support campaign-specific role assignments.
-- [ ]Support permission changes during an active session.
-- [ ]Add permission validation and error handling.
-- [ ]Document the permission API.
+- [ ]Implement default-deny behavior.
+- [ ]Ensure GM permissions cannot be accidentally restricted by player-level settings.
+- [ ]Support permission changes during active sessions.
+- [ ]Validate authorization context and campaign membership.
+- [ ]Provide consistent authorization errors.
+- [ ]Document permission interfaces.
+- [ ]Add unit and integration tests.
 
-Initial role permission matrix
+Role Definitions
+
+GM
+
+- Full campaign administration.
+- Access to all campaign resources.
+- Permission and ownership management.
+- Action approval and rejection.
+- Session backup and restoration.
+
+Assistant GM
+
+- Explicitly assigned GM capabilities.
+- No automatic access to every GM permission.
+- Configurable campaign-specific permissions.
+
+Player
+
+- Access to player-visible campaign content.
+- Access to assigned characters.
+- Control of authorized tokens.
+- Access to permitted character fields.
+
+Spectator
+
+- Read-only access to player-visible content.
+- No campaign modifications.
+- No character or token control.
+
+Initial Permission Matrix
 
 Capability | GM | Assistant GM | Player | Spectator
-View map | Yes | Yes | Yes | Yes
-View own character | Yes | Yes | Yes | Read-only
+View player map | Yes | Configurable | Yes | Yes
+View own character | Yes | Configurable | Yes | Read-only
 Edit own character | Yes | Configurable | Yes | No
 Edit other characters | Yes | Configurable | No | No
 Move own token | Yes | Configurable | Yes | No
 Move other tokens | Yes | Configurable | No | No
-Create tokens | Yes | Configurable | No | No
-Delete tokens | Yes | Configurable | No | No
-Create notes | Yes | Configurable | No | No
-Edit notes | Yes | Configurable | No | No
+Manage notes | Yes | Configurable | No | No
 Manage campaign | Yes | Configurable | No | No
-Approve player actions | Yes | Configurable | No | No
-Reject player actions | Yes | Configurable | No | No
+Approve actions | Yes | Configurable | No | No
 Manage users and roles | Yes | Configurable | No | No
-Manage session backups | Yes | Configurable | No | No
-Restore session versions | Yes | Configurable | No | No
-
-Important: Assistant GM permissions must be explicitly configurable. The table describes possible permissions, not automatic access to every GM capability.
+Manage backups | Yes | Configurable | No | No
+Restore versions | Yes | Configurable | No | No
 
 Deliverables
 
 - Permission service.
 - Role definitions.
 - Permission registry.
-- Role matrix.
+- Permission evaluation interfaces.
 - Unit tests.
+- Integration documentation.
 
-Agent 2 — Character Ownership and Character Sheet Permissions
+Agent 2 — Campaign Objects and Action Workflows
 
 Priority: Critical
-Ownership: Character ownership and sheet security
+Ownership: Character, token, note, and action-level functionality.
 
-Tasks
+This agent owns the integration of the permission system into campaign resources and player actions.
 
-- [ ]Inspect existing character sheet data structures.
-- [ ]Introduce a persistent character ownership field.
-- [ ]Associate player accounts with character IDs.
-- [ ]Allow players to control their assigned characters.
-- [ ]Allow players to edit their own character sheets.
-- [ ]Prevent players from modifying characters owned by other players.
-- [ ]Prevent players from changing character ownership.
-- [ ]Prevent players from modifying GM-controlled NPCs.
-- [ ]Support GM reassignment of character ownership.
+It must use Agent 1's approved authorization interfaces rather than creating its own permission logic.
+
+2.1 Character Ownership
+
+- [ ]Inspect existing character data structures.
+- [ ]Implement persistent character ownership.
+- [ ]Associate users with character IDs.
+- [ ]Support multiple characters per player where permitted.
 - [ ]Support unassigned characters.
-- [ ]Support multiple characters per player if permitted by campaign settings.
-- [ ]Define which character fields players can edit.
-- [ ]Support GM-controlled fields and values.
-- [ ]Ensure character ownership persists across reloads.
-- [ ]Enforce authorization in all character mutation operations.
+- [ ]Allow GM ownership reassignment.
+- [ ]Prevent unauthorized ownership changes.
+- [ ]Prevent players from modifying other players' characters.
+- [ ]Prevent players from modifying GM-controlled NPCs.
+- [ ]Enforce field-level editing permissions.
+- [ ]Ensure ownership survives reloads.
+- [ ]Add authorization tests.
 
-Suggested ownership model
+Suggested conceptual model:
 
 js
 
 {
   id: "character-001",
-  name: "Example Character",
-
   ownership: {
     ownerUserId: "user-001",
     controlledBy: ["user-001"],
     controlMode: "player"
-  },
-
-  permissions: {
-    view: ["owner", "gm"],
-    edit: ["owner", "gm"],
-    manage: ["gm"]
   }
 }
 
 
-Field-level permissions
+Adapt the model to the existing character representation.
 
-The following distinction should be supported:
+2.2 Character Field-Level Permissions
 
-Character field | Player | GM
+Field | Player | GM
 Name | Configurable | Yes
 Biography | Yes | Yes
 Ability scores | Configurable | Yes
@@ -216,225 +367,259 @@ Conditions | Configurable | Yes
 Ownership | No | Yes
 GM notes | No | Yes
 
-The implementation must avoid exposing GM-only fields through player-facing interfaces or APIs.
+GM-only information must never be exposed through player-facing APIs or serialized responses.
 
-Deliverables
+2.3 Token Permissions
 
-- Character ownership model.
-- Character authorization integration.
-- Character sheet permission controls.
-- Ownership management UI.
-- Tests.
-
-Agent 3 — Token and Note Object-Level Permissions
-
-Priority: High
-Ownership: Individual map object authorization
-
-Tasks
-
-- [ ]Inspect existing token and map note structures.
-- [ ]Add permission metadata to tokens.
-- [ ]Add permission metadata to notes.
-- [ ]Support token ownership.
+- [ ]Add token ownership.
 - [ ]Support token movement permissions.
 - [ ]Support token visibility permissions.
 - [ ]Support token editing permissions.
 - [ ]Support token deletion permissions.
-- [ ]Support note visibility permissions.
-- [ ]Support note editing permissions.
-- [ ]Support note deletion permissions.
+- [ ]Support GM-controlled tokens.
+- [ ]Support ownership reassignment.
+- [ ]Enforce authorization in all token mutation pathways.
+- [ ]Add tests.
+
+2.4 Map Note Permissions
+
 - [ ]Support GM-only notes.
 - [ ]Support player-visible notes.
 - [ ]Support individually shared notes.
-- [ ]Support permissions inherited from campaign roles.
-- [ ]Support explicit object-level overrides.
-- [ ]Prevent players from changing their own permissions.
-- [ ]Ensure object permissions are enforced independently of UI visibility.
+- [ ]Support note visibility permissions.
+- [ ]Support note editing permissions.
+- [ ]Support note deletion permissions.
+- [ ]Support inherited and explicit permissions.
+- [ ]Prevent unauthorized permission modifications.
+- [ ]Ensure unauthorized users cannot retrieve hidden notes.
+- [ ]Add tests.
 
-Suggested token permissions
+2.5 GM Action Approval Workflow
 
-js
+Implement an optional approval workflow for configurable player action categories.
 
-{
-  id: "token-001",
+Supported categories should include:
 
-  ownership: {
-    ownerUserId: "user-001"
-  },
+- Character sheet modifications.
+- Inventory changes.
+- Equipment changes.
+- Movement actions.
+- Item usage.
+- Spell casting.
+- Token modifications.
+- Other campaign-defined actions.
 
-  permissions: {
-    view: ["owner", "gm"],
-    move: ["owner", "gm"],
-    edit: ["gm"],
-    delete: ["gm"]
-  }
-}
+Tasks:
 
-
-Suggested note permissions
-
-js
-
-{
-  id: "note-001",
-
-  permissions: {
-    view: ["gm"],
-    edit: ["gm"],
-    delete: ["gm"]
-  },
-
-  visibility: "gm-only"
-}
-
-
-Deliverables
-
-- Token permission integration.
-- Note permission integration.
-- GM permission editor.
-- Tests.
-
-Agent 4 — GM Action Approval Workflow
-
-Priority: High
-Ownership: Player action requests and approval
-
-Objectives
-
-Allow the GM to approve or reject selected player actions before they are committed.
-
-Tasks
-
-- [ ]Define an action request data model.
-- [ ]Identify player actions that may require approval.
+- [ ]Define action request data structures.
 - [ ]Implement configurable approval requirements.
 - [ ]Implement action submission.
 - [ ]Implement pending approval state.
 - [ ]Implement GM approval.
 - [ ]Implement GM rejection.
-- [ ]Implement approval notifications.
-- [ ]Implement rejection notifications.
-- [ ]Implement approval history.
-- [ ]Record the requesting player.
-- [ ]Record the approving or rejecting GM.
+- [ ]Record requesting user.
+- [ ]Record reviewing user.
 - [ ]Record timestamps.
 - [ ]Record rejection reasons.
+- [ ]Implement notifications.
 - [ ]Prevent duplicate approval processing.
-- [ ]Prevent players from approving their own requests.
-- [ ]Ensure rejected actions do not mutate campaign state.
-- [ ]Ensure approved actions are revalidated before execution.
-- [ ]Support direct execution for actions that do not require approval.
+- [ ]Prevent users from approving their own requests.
+- [ ]Ensure rejected actions never mutate campaign state.
+- [ ]Revalidate permissions and action validity before execution.
+- [ ]Record approval history.
+- [ ]Add concurrency and authorization tests.
 
-Suggested action request model
+Important: Approval is not authorization. An action must first be authorized for submission, and its permissions must be checked again before execution.
+
+Deliverables
+
+- Character ownership integration.
+- Field-level authorization.
+- Token permissions.
+- Note permissions.
+- Action request service.
+- Approval workflow.
+- Unit and integration tests.
+
+Agent 3 — Persistence, Snapshots, Recovery, and Import
+
+Priority: Critical
+Ownership: IndexedDB persistence and campaign recovery.
+
+Preserve the existing IndexedDB implementation as the primary storage mechanism.
+
+3.1 Save Manager
+
+- [ ]Inspect existing save/load implementation.
+- [ ]Centralize save status tracking.
+- [ ]Implement save-state transitions.
+- [ ]Track the last successful save timestamp.
+- [ ]Support manual and automatic saves.
+- [ ]Handle overlapping save operations.
+- [ ]Handle save failures.
+- [ ]Implement recoverable retry behavior.
+- [ ]Ensure successful status is only reported after persistence completes.
+- [ ]Support pending changes.
+- [ ]Add tests.
+
+Required save states:
+
+State | UI Display
+Saving | Saving...
+Saved | Saved
+Unsaved changes | Unsaved changes
+Failed | Save failed
+Recovery available | Recovery available
+
+3.2 Automatic Snapshot Manager
+
+- [ ]Implement periodic snapshots.
+- [ ]Make the interval configurable.
+- [ ]Establish a sensible default interval.
+- [ ]Capture consistent campaign state.
+- [ ]Create immutable snapshots.
+- [ ]Record campaign ID.
+- [ ]Record snapshot ID.
+- [ ]Record version.
+- [ ]Record creation timestamp.
+- [ ]Distinguish autosave, manual, and pre-restore snapshots.
+- [ ]Avoid duplicate snapshots when state has not changed.
+- [ ]Avoid blocking normal gameplay.
+- [ ]Handle interrupted snapshot creation.
+- [ ]Maintain the previous successful snapshot.
+- [ ]Implement configurable retention.
+- [ ]Protect recovery snapshots from deletion.
+
+Suggested conceptual model:
 
 js
 
 {
-  id: "action-request-001",
-
+  id: "snapshot-001",
   campaignId: "campaign-001",
-  actorUserId: "user-001",
-
-  action: {
-    type: "character-modification",
-    targetId: "character-001",
-    changes: {}
+  version: 1,
+  type: "autosave",
+  createdAt: "2026-12-20T12:00:00Z",
+  status: "complete",
+  metadata: {
+    description: "Automatic session backup"
   },
-
-  status: "pending",
-
-  requestedAt: "2026-12-20T12:00:00Z",
-
-  reviewedBy: null,
-  reviewedAt: null,
-  rejectionReason: null
+  data: {}
 }
 
 
-Action lifecycle
+3.3 Snapshot Retention
 
-text
+- [ ]Keep recent successful autosaves.
+- [ ]Preserve manually created snapshots.
+- [ ]Preserve snapshots referenced by recovery records.
+- [ ]Allow GM-controlled retention settings.
+- [ ]Never delete the only known-good recovery snapshot.
+- [ ]Ensure cleanup does not interfere with active operations.
 
-PLAYER SUBMITS ACTION
-        |
-        v
-  CHECK PERMISSIONS
-        |
-        v
-  APPROVAL REQUIRED?
-      /       \
-    YES        NO
-     |          |
-     v          v
-   PENDING    EXECUTE
-     |
-     v
-  GM REVIEW
-   /     \
-APPROVE  REJECT
-  |        |
-  v        v
-REVALIDATE  NOTIFY PLAYER
-  |
-  v
-EXECUTE
-  |
-  v
-NOTIFY PLAYER
+3.4 Recovery and Version History
 
+- [ ]Detect incomplete or interrupted saves.
+- [ ]Identify the previous successful autosave.
+- [ ]Detect recovery availability.
+- [ ]Notify the GM when recovery is available.
+- [ ]Support recovery after browser refresh or unexpected termination.
+- [ ]List campaign snapshots.
+- [ ]Display timestamps, versions, and descriptions.
+- [ ]Allow snapshot inspection.
+- [ ]Allow restoration of previous versions.
+- [ ]Create a safety snapshot before restoration.
+- [ ]Validate restored data before committing.
+- [ ]Prevent partial campaign restoration.
+- [ ]Verify successful restoration.
+- [ ]Update save status after restoration.
 
-Approval configuration
+3.5 Import Validation and Overwrite Protection
 
-The GM must be able to configure which action categories require approval.
-
-Suggested categories:
-
-- [ ]Character sheet changes.
-- [ ]Inventory changes.
-- [ ]Equipment changes.
-- [ ]Movement actions.
-- [ ]Item usage.
-- [ ]Spell casting.
-- [ ]Token modifications.
-- [ ]Other campaign-defined actions.
-
-Approval must not be a substitute for authorization. An approval request must still be checked against role and ownership permissions.
+- [ ]Inspect existing import/export functionality.
+- [ ]Define expected import schema.
+- [ ]Validate campaign structure.
+- [ ]Validate required fields.
+- [ ]Validate semantic relationships.
+- [ ]Validate characters.
+- [ ]Validate map and token references.
+- [ ]Validate world and room references where applicable.
+- [ ]Validate supported schema versions.
+- [ ]Detect malformed data.
+- [ ]Detect duplicate identifiers.
+- [ ]Detect missing references.
+- [ ]Detect unsupported versions.
+- [ ]Provide detailed validation errors.
+- [ ]Distinguish fatal errors from warnings.
+- [ ]Validate before modifying active campaign state.
+- [ ]Detect campaign overwrite conflicts.
+- [ ]Require explicit confirmation before overwriting.
+- [ ]Preserve the existing campaign until import validation succeeds.
+- [ ]Ensure failed imports do not corrupt existing data.
+- [ ]Add import/export regression tests.
 
 Deliverables
 
-- Action request service.
-- Approval workflow.
-- GM review interface.
-- Player request status interface.
-- Audit history.
-- Tests.
+- Save manager.
+- Save status API.
+- Snapshot manager.
+- Snapshot retention.
+- Recovery manager.
+- Version history.
+- Restore workflow.
+- Import validation.
+- Overwrite protection.
+- Persistence tests.
 
-Agent 5 — Permission Management UI
+Agent 4 — User Interface and User Workflows
 
 Priority: High
-Ownership: GM-facing and player-facing permission interfaces
+Ownership: UI implementation and integration with backend services.
 
-Tasks
+This agent should begin with UI discovery and component mapping. It may implement UI shells in parallel with backend development, but must use approved service contracts.
+
+4.1 Permission Management UI
 
 - [ ]Add campaign role management.
 - [ ]Add player role assignment.
-- [ ]Add Assistant GM permission configuration.
+- [ ]Add Assistant GM configuration.
 - [ ]Add character ownership assignment.
 - [ ]Add token permission editor.
 - [ ]Add note permission editor.
-- [ ]Add pending action approval panel.
-- [ ]Add approve and reject controls.
-- [ ]Display permission-denied feedback.
+- [ ]Add permission-denied feedback.
+- [ ]Display role indicators.
+- [ ]Display ownership indicators.
 - [ ]Hide unavailable actions from unauthorized users.
-- [ ]Add visible ownership indicators.
-- [ ]Add visible role indicators.
-- [ ]Add player-facing character ownership information.
-- [ ]Add confirmation dialogs for sensitive permission changes.
-- [ ]Ensure the interface reflects permission changes immediately.
+- [ ]Add confirmation dialogs for sensitive changes.
+- [ ]Reflect permission changes immediately.
 
-Suggested UI sections
+4.2 Action Approval UI
+
+- [ ]Add pending action approval panel.
+- [ ]Display requesting player.
+- [ ]Display requested action.
+- [ ]Add approve and reject controls.
+- [ ]Support rejection reasons.
+- [ ]Display request status.
+- [ ]Display approval history.
+- [ ]Provide player-facing notifications.
+
+4.3 Session Management UI
+
+- [ ]Display save status.
+- [ ]Display last-saved timestamp.
+- [ ]Display unsaved changes.
+- [ ]Display save failures.
+- [ ]Display recovery availability.
+- [ ]Add session version history.
+- [ ]Display snapshot metadata.
+- [ ]Add snapshot inspection.
+- [ ]Add version restoration controls.
+- [ ]Add recovery confirmation.
+- [ ]Add import validation feedback.
+- [ ]Add overwrite confirmation.
+
+Suggested UI Organization
 
 1. Campaign Roles
 2. Player Management
@@ -443,332 +628,281 @@ Suggested UI sections
 5. Note Permissions
 6. Pending Actions
 7. Assistant GM Configuration
+8. Session Save Status
+9. Session History
+10. Recovery
+11. Import and Export
 
 Deliverables
 
-- Role management UI.
-- Object permission editor.
-- Approval dashboard.
-- Player-facing ownership indicators.
+- Permission management UI.
+- Ownership management UI.
+- Action approval interface.
+- Save status interface.
+- Session history interface.
+- Recovery interface.
+- Import validation interface.
 - UI tests.
 
-Agent 6 — Permission Security and Integration Testing
+6. Phase 3 — Integration and Continuous Verification
 
 Priority: Critical
-Ownership: Cross-system security validation
 
-Tasks
+The orchestrator owns integration.
+
+Do not wait until every agent has finished to integrate their work.
+
+Integration Sequence
+
+1. Approve shared architecture and contracts.
+2. Integrate Agent 1's permission core.
+3. Integrate Agent 2's character, token, note, and action services.
+4. Integrate Agent 3's persistence services.
+5. Integrate Agent 4's UI against the approved interfaces.
+6. Run cross-system integration tests.
+7. Resolve compatibility and regression issues.
+
+Agents may continue independent work while completed components are integrated.
+
+Integration Requirements
+
+- [ ]Shared APIs are consistent.
+- [ ]No duplicated authorization logic.
+- [ ]No duplicated persistence logic.
+- [ ]No circular dependencies.
+- [ ]No conflicting ownership models.
+- [ ]No incompatible campaign state representations.
+- [ ]No unauthorized mutation pathways.
+- [ ]No unintended changes to existing workflows.
+- [ ]All required tests pass.
+
+7. Phase 4 — Independent QA and Security Review
+
+Priority: Critical
+
+The QA/Security Reviewer must independently assess the implementation.
+
+It should not simply repeat the implementation agents' conclusions.
+
+The reviewer should inspect actual code and test behavior.
+
+7.1 Authorization Security
 
 - [ ]Audit every character mutation pathway.
 - [ ]Audit every token mutation pathway.
 - [ ]Audit every note mutation pathway.
 - [ ]Audit command parser mutation pathways.
 - [ ]Audit campaign state mutation pathways.
-- [ ]Verify permission checks occur outside the UI.
+- [ ]Verify authorization outside the UI.
 - [ ]Verify default-deny behavior.
 - [ ]Test unauthorized character modification.
 - [ ]Test unauthorized token movement.
 - [ ]Test unauthorized note editing.
 - [ ]Test role escalation attempts.
 - [ ]Test ownership reassignment restrictions.
-- [ ]Test Assistant GM permission boundaries.
+- [ ]Test Assistant GM boundaries.
 - [ ]Test spectator read-only restrictions.
-- [ ]Test action approval authorization.
+- [ ]Test campaign switching and permission isolation.
+- [ ]Verify GM-only information is not exposed to players.
+
+7.2 Action Approval Security
+
+- [ ]Verify authorization before submission.
+- [ ]Verify authorization again before execution.
 - [ ]Test stale approval requests.
 - [ ]Test simultaneous approval attempts.
-- [ ]Test campaign switching and permission isolation.
-- [ ]Verify that hidden GM-only information is not exposed to players.
-- [ ]Document all security assumptions.
+- [ ]Test duplicate processing.
+- [ ]Verify rejection cannot mutate campaign state.
+- [ ]Verify approval history is accurate.
+
+7.3 Persistence Reliability
+
+- [ ]Test normal saves.
+- [ ]Test overlapping saves.
+- [ ]Test failed saves.
+- [ ]Test interrupted snapshots.
+- [ ]Test recovery after browser refresh.
+- [ ]Test recovery after unexpected termination.
+- [ ]Test snapshot retention.
+- [ ]Test restoration of previous versions.
+- [ ]Test interrupted restoration.
+- [ ]Verify the last known-good snapshot is preserved.
+- [ ]Verify no partial campaign restoration occurs.
+
+7.4 Import Safety
+
+- [ ]Test malformed campaign imports.
+- [ ]Test unsupported schema versions.
+- [ ]Test duplicate identifiers.
+- [ ]Test missing references.
+- [ ]Test overwrite protection.
+- [ ]Verify failed imports do not corrupt existing campaigns.
+
+7.5 Regression Testing
+
+- [ ]Verify existing single-player functionality.
+- [ ]Verify existing campaign functionality.
+- [ ]Verify existing map functionality.
+- [ ]Verify existing character functionality.
+- [ ]Verify existing token functionality.
+- [ ]Verify existing save/load workflows.
+- [ ]Verify existing import/export workflows.
 
 Deliverables
 
-- Permission regression suite.
-- Authorization audit.
-- Security test report.
+- Security audit report.
+- Authorization regression suite.
+- Persistence reliability report.
+- Integration test results.
+- Identified defects and severity.
+- Final acceptance recommendation.
 
-PART 2 — SESSION MANAGEMENT AND PERSISTENCE
+8. Phase 5 — Final Acceptance
 
-4. Objectives
+The orchestrator is responsible for final acceptance.
 
-Improve the existing IndexedDB persistence architecture to provide reliable campaign backups, recovery, session history, and import safety.
+Implementation is not complete merely because agents report that their tasks are finished.
 
-The existing IndexedDB implementation should remain the primary persistence foundation.
+Acceptance Requirements
 
-The new system must support:
+- [ ]All agreed functionality is implemented.
+- [ ]Existing application architecture is preserved where practical.
+- [ ]All authorization-sensitive operations are protected.
+- [ ]All roles behave according to the permission matrix.
+- [ ]Assistant GM permissions are configurable.
+- [ ]Character ownership persists correctly.
+- [ ]Token and note permissions work correctly.
+- [ ]Action approval works correctly.
+- [ ]Save status is accurate.
+- [ ]Automatic snapshots work correctly.
+- [ ]Recovery works correctly.
+- [ ]Version restoration works correctly.
+- [ ]Import validation works correctly.
+- [ ]Overwrite protection works correctly.
+- [ ]Existing functionality has not regressed.
+- [ ]Required tests pass.
+- [ ]Security review has no unresolved critical or high-severity findings.
+- [ ]Documentation is updated.
 
-- Automatic periodic backup snapshots.
-- Visible last-saved timestamp.
-- Save-status indicator.
-- Recovery from the previous successful autosave.
-- Session history.
-- Restoring previous campaign versions.
-- Import validation with detailed error reporting.
-- Warnings before overwriting existing campaigns.
+Final Report
 
-The implementation must avoid unnecessary changes to the existing campaign data model.
+The orchestrator must produce a concise report containing:
 
-5. Proposed Session Architecture
+1. Implemented functionality.
+2. Architectural changes.
+3. Files and modules modified.
+4. Tests executed and their results.
+5. Security review findings.
+6. Known limitations.
+7. Deferred work, if any.
+8. Confirmation of backward compatibility.
 
-text
+Do not claim completion for features that have not been verified.
 
-SESSION MANAGER
-      |
-      ├── IndexedDB Primary Storage
-      |
-      ├── Save Manager
-      |     ├── Manual Save
-      |     ├── Automatic Save
-      |     └── Save Status
-      |
-      ├── Snapshot Manager
-      |     ├── Periodic Snapshots
-      |     ├── Previous Successful Snapshot
-      |     └── Snapshot Retention
-      |
-      ├── Version History
-      |     ├── History Listing
-      |     ├── Version Metadata
-      |     └── Restore Version
-      |
-      ├── Recovery Manager
-      |     ├── Interrupted Save Detection
-      |     ├── Autosave Recovery
-      |     └── Recovery Notifications
-      |
-      └── Import / Export Manager
-            ├── Import Validation
-            ├── Error Reporting
-            ├── Overwrite Confirmation
-            └── Campaign Restoration
+9. Execution Strategy and Dependencies
 
+The following sequence is the recommended implementation order.
 
-6. Agent Assignments
+Phase | Work | Parallelism
+0 | Repository discovery | High
+1 | Architecture and contracts | Primarily sequential
+2A | Permission core | Parallel with persistence foundation
+2B | Campaign object workflows | Depends on permission contracts
+2C | Persistence and recovery | Parallel with permission work
+2D | UI implementation | Parallel where contracts permit
+3 | Integration | Continuous
+4 | QA and security review | Continuous, with final audit
+5 | Final acceptance | Sequential
 
-Agent 7 — Save Manager and Save Status
+Important Dependency Rules
 
-Priority: Critical
-Ownership: Save lifecycle and user feedback
+- Agent 2 depends on Agent 1's permission interfaces.
+- Agent 4 depends on the approved backend contracts.
+- Agent 3 must preserve existing persistence compatibility.
+- The orchestrator controls shared architecture and integration.
+- The QA/Security Reviewer can begin reviewing completed components without waiting for the entire project.
 
-Tasks
+10. Definition of Done for Every Agent Task
 
-- [ ]Inspect existing IndexedDB persistence implementation.
-- [ ]Identify existing save and load operations.
-- [ ]Centralize save status tracking.
-- [ ]Implement save-state transitions.
-- [ ]Track the last successful save timestamp.
-- [ ]Display the last-saved timestamp.
-- [ ]Implement visible save-status indicators.
-- [ ]Distinguish saving, saved, failed, and pending states.
-- [ ]Handle save failures.
-- [ ]Prevent misleading success indicators.
-- [ ]Handle overlapping save operations.
-- [ ]Ensure save status updates after successful persistence.
-- [ ]Support manual and automatic saves.
-- [ ]Add retry behavior for recoverable failures.
+Every assigned task must meet the following requirements:
 
-Save status model
+1. Implementation follows approved architecture.
+2. Existing functionality remains compatible.
+3. Relevant tests are added or updated.
+4. Relevant tests pass.
+5. Error handling is implemented.
+6. Security implications are addressed.
+7. No unrelated modifications are included.
+8. Documentation is updated where necessary.
+9. Integration dependencies are documented.
+10. The agent provides a completion report.
 
-js
+Each completion report must include:
 
-{
-  status: "saved",
-  lastSavedAt: "2026-12-20T12:00:00Z",
-  pendingChanges: false,
-  lastError: null
-}
+- What was implemented.
+- Files changed.
+- APIs or interfaces introduced or modified.
+- Tests executed.
+- Test results.
+- Known limitations.
+- Remaining dependencies.
+- Any architectural decisions requiring orchestrator approval.
 
+11. Instructions to the Orchestrator
 
-Required UI states
+Treat this document as the authoritative project implementation plan.
 
-State | Display
-Saving | Saving...
-Saved | Saved
-Unsaved changes | Unsaved changes
-Save failed | Save failed
-Recovery available | Recovery available
+Before delegating implementation:
 
-Deliverables
+1. Inspect the repository.
+2. Understand the existing application.
+3. Identify existing functionality that can be reused.
+4. Identify architectural risks.
+5. Establish shared interfaces.
+6. Break work into bounded implementation tasks.
+7. Assign ownership and dependencies.
+8. Establish acceptance criteria.
 
-- Save manager.
-- Save status API.
-- Last-saved display.
-- Save indicator.
-- Tests.
+Do not launch all agents simultaneously simply because they are available.
 
-Agent 8 — Automatic Backup and Snapshot Manager
+Use agents when parallel execution provides a meaningful advantage. Prefer sequential execution when tasks share files, state models, or architectural decisions.
 
-Priority: Critical
-Ownership: Automatic backup creation
+Agents should be treated as specialized contributors, not independent architects.
 
-Tasks
+The orchestrator remains accountable for the overall design, implementation quality, integration, and final result.
 
-- [ ]Implement periodic autosave snapshots.
-- [ ]Make the autosave interval configurable.
-- [ ]Establish a sensible default interval.
-- [ ]Capture a consistent campaign state.
-- [ ]Create immutable snapshot records.
-- [ ]Record snapshot creation timestamps.
-- [ ]Record snapshot identifiers.
-- [ ]Record snapshot version numbers.
-- [ ]Record the associated campaign ID.
-- [ ]Record the snapshot type.
-- [ ]Distinguish automatic, manual, and pre-restore snapshots.
-- [ ]Avoid generating duplicate snapshots when state has not changed.
-- [ ]Ensure snapshot creation does not block normal gameplay.
-- [ ]Handle interrupted snapshot creation.
-- [ ]Maintain the previous successful autosave.
-- [ ]Implement configurable snapshot retention.
-- [ ]Clean up expired snapshots safely.
-- [ ]Never delete the only known-good recovery snapshot.
+Primary success criterion: Deliver a secure, reliable, maintainable implementation that integrates naturally into the existing Jumblefish VTT application without unnecessary architectural disruption.
 
-Suggested snapshot model
+My additional recommendations
 
-js
+There are a few things I'd emphasize beyond the rewritten document.
 
-{
-  id: "snapshot-001",
-  campaignId: "campaign-001",
+1. Don't run all five agents continuously
 
-  version: 1,
+The orchestrator should dynamically allocate work. For example:
 
-  type: "autosave",
+- During discovery, three research agents can work simultaneously.
+- During permission implementation, Agent 1 should establish the interfaces before Agent 2 starts dependent implementation.
+- Persistence can be developed independently once its contracts are agreed upon.
+- UI work can proceed against agreed interfaces using mocks.
+- QA should review completed components as they become available.
 
-  createdAt: "2026-12-20T12:00:00Z",
+This is more efficient than keeping every agent active.
 
-  status: "complete",
+2. Make security a release blocker
 
-  metadata: {
-    description: "Automatic session backup",
-    source: "session-manager"
-  },
+The most important architectural concern is ensuring permissions are enforced at the actual mutation and data-access boundaries.
 
-  data: {}
-}
+Hiding buttons from players is not security. Nor is checking permissions only when an action is submitted.
 
+The application must prevent unauthorized reads and writes, including through alternative mutation pathways and stale requests.
 
-Snapshot retention
+3. Require the orchestrator to understand the codebase
 
-Implement configurable retention policies:
+This is probably the biggest improvement over the original document.
 
-- [ ]Keep the most recent successful autosaves.
-- [ ]Preserve manually created snapshots.
-- [ ]Preserve snapshots currently referenced by recovery records.
-- [ ]Allow GM-controlled retention settings.
-- [ ]Ensure cleanup never deletes an active or incomplete recovery target.
+Agents should not independently invent how Jumblefish VTT ought to work. They should discover how it actually works, then implement the requested functionality within that architecture.
 
-Deliverables
+4. Consider whether approval workflows should be optional
 
-- Snapshot manager.
-- Periodic autosave scheduler.
-- Retention management.
-- Snapshot tests.
-
-Agent 9 — Recovery and Session Version History
-
-Priority: Critical
-Ownership: Recovery and restoration
-
-Tasks
-
-- [ ]Detect incomplete or interrupted saves.
-- [ ]Identify the previous successful autosave.
-- [ ]Implement recovery availability detection.
-- [ ]Provide a recovery notification.
-- [ ]Allow recovery from the previous successful autosave.
-- [ ]Implement session version history.
-- [ ]List available campaign snapshots.
-- [ ]Display snapshot timestamps.
-- [ ]Display snapshot types.
-- [ ]Display snapshot descriptions.
-- [ ]Allow the GM to inspect snapshot metadata.
-- [ ]Allow restoration of a selected previous version.
-- [ ]Preserve the current state before restoring.
-- [ ]Create a pre-restore safety snapshot.
-- [ ]Validate restored data before committing it.
-- [ ]Prevent partial campaign restoration.
-- [ ]Confirm successful restoration.
-- [ ]Support recovery after browser refresh or unexpected termination.
-
-Recovery workflow
-
-text
-
-APPLICATION START
-       |
-       v
-CHECK PRIMARY SAVE
-       |
-       v
-CHECK SNAPSHOT INTEGRITY
-       |
-       v
-RECOVERY AVAILABLE?
-    /        \
-  YES         NO
-   |           |
-   v           v
-NOTIFY       LOAD NORMAL
-   |
-   v
-GM SELECTS RECOVERY
-   |
-   v
-VALIDATE SNAPSHOT
-   |
-   v
-CREATE SAFETY SNAPSHOT
-   |
-   v
-RESTORE PREVIOUS SAVE
-   |
-   v
-VERIFY RESTORATION
-   |
-   v
-UPDATE SAVE STATUS
-
-
-Session history interface
-
-Each history entry should show:
-
-Field | Description
-Version | Snapshot version
-Timestamp | Date and time
-Type | Autosave, manual, or pre-restore
-Description | Snapshot description
-Status | Valid, invalid, or incomplete
-Action | Inspect or restore
-
-Deliverables
-
-- Recovery manager.
-- Version history API.
-- Restore workflow.
-- Session history UI.
-- Recovery tests.
-
-Agent 10 — Import Validation and Campaign Overwrite Protection
-
-Priority: High
-Ownership: Import safety and validation
-
-Tasks
-
-- [ ]Inspect existing import and export implementation.
-- [ ]Define the expected import schema.
-- [ ]Validate imported campaign structure.
-- [ ]Validate required fields.
-- [ ]Validate semantic relationships.
-- [ ]Validate character records.
-- [ ]Validate map and token references.
-- [ ]Validate world and room references where applicable.
-- [ ]Validate supported schema versions.
-- [ ]Detect malformed data.
-- [ ]Detect duplicate identifiers.
-- [ ]Detect unsupported versions.
-- [ ]Detect missing references.
-- [ ]Provide detailed import error messages.
-- [ ]Distinguish fatal errors from warnings.
-- [ ]Validate data before modifying the active campaign.
-- [ ]Detect when an imported campaign would ov
+Not every campaign needs GM approval for every player action. The approval system should be configurable by action category, with ordinary authorized actions continuing to work without unnecessary interruption.
